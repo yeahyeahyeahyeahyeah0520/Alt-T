@@ -605,6 +605,26 @@ export function getForegroundWindow(): number {
   }
 }
 
+export function getWindowBounds(
+  hwnd: number
+): { x: number; y: number; width: number; height: number } | null {
+  if (!hwnd) return null
+  try {
+    return ensureWin32().getWindowBoundsRect(hwnd)
+  } catch {
+    return null
+  }
+}
+
+export function getWindowCaretPoint(hwnd: number): { x: number; y: number } | null {
+  if (!hwnd) return null
+  try {
+    return ensureWin32().getWindowCaretPoint(hwnd)
+  } catch {
+    return null
+  }
+}
+
 /**
  * Return the Win32 desktop name attached to the current thread (e.g. "Default" on interactive WinSta0\Default).
  */

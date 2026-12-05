@@ -3,13 +3,15 @@ import { BrowserWindow, nativeTheme, type WebContents } from 'electron'
 import {
   IPC_CHANNELS,
   type AppConfig,
+  type IdeRegionKind,
   type NotifyPush,
-  type PopupShowPush
+  type PopupShowPush,
+  type PopupTargetMetaPush
 } from '../../shared/types'
 import { resolveEffectiveAppPolicy } from '../../shared/config'
 import { isQuitting } from '../appState'
+import { COMPACT_DIRECT_BAR_HEIGHT, MIN_DIRECT_BAR_HEIGHT } from '../core/geometry'
 import {
-  focusTarget,
   getActiveTargetHandle,
   getTargetExeName,
   isValidExternalTarget
@@ -17,6 +19,7 @@ import {
 import {
   clampHeightForBounds,
   clampRectToDisplay,
+  getDirectInputRect,
   getPopupRectAtCursor,
   getPopupRectCentered
 } from '../platform/screenGeometry'
@@ -25,6 +28,9 @@ import { logError, logWarn } from '../services/logger'
 export interface PopupWindowDeps {
   getConfig: () => AppConfig
   onResized?: (width: number, height: number) => void
+  probeTargetContext?: (
+    handle: number
+  ) => Promise<{ exeName: string; ideRegion?: IdeRegionKind } | null>
 }
 
 export interface PopupWindowController {
@@ -38,7 +44,7 @@ export interface PopupWindowController {
   pin(pinned: boolean): boolean
   hide(): void
   getLastTargetHandle(): number
-  resize(height: number): void
+  resize(height: number, compact?: boolean): void
   pushNotify(payload: NotifyPush): void
   send(channel: string, payload: unknown): void
   beginTranslation(requestId: string): void
@@ -67,7 +73,7 @@ export function createPopupWindow(deps: PopupWindowDeps): PopupWindowController 
     width: cfg.popupWidth,
     height: cfg.popupHeight,
     minWidth: 360,
-    minHeight: 200,
+    minHeight: MIN_DIRECT_BAR_HEIGHT,
     frame: false,
     show: false,
     skipTaskbar: true,
@@ -360,12 +366,17 @@ export function createPopupWindow(deps: PopupWindowDeps): PopupWindowController 
       text: '',
       to: policy.targetLang ?? latest.defaultTargetLang,
       directPaste: false,
+      promptId: policy.promptId,
       ...(targetApp ? { targetApp } : {}),
       ...(latest.confirmBeforePaste ? { confirmBeforePaste: true } : {})
     })
     win.show()
     setBoundsProgrammatically(rect)
     win.focus()
+  }
+
+  function pushTargetMeta(meta: PopupTargetMetaPush): void {
+    send(IPC_CHANNELS.popupTargetMeta, meta)
   }
 
   function showDirectInput(targetHandleOverride?: number): void {
@@ -379,24 +390,70 @@ export function createPopupWindow(deps: PopupWindowDeps): PopupWindowController 
     } else {
       captureExternalTarget()
     }
+    const capturedHandle = lastTargetHandle
     const latest = deps.getConfig()
-    const targetApp = lastTargetHandle > 0 ? getTargetExeName(lastTargetHandle) : ''
+    const targetApp = capturedHandle > 0 ? getTargetExeName(capturedHandle) : ''
     const policy = resolveEffectiveAppPolicy(latest, targetApp, {
       targetChanged: false
     })
-    const rect = getPopupRectAtCursor({ width: latest.popupWidth, height: latest.popupHeight })
-    setBoundsProgrammatically(rect)
-    pushShow({
-      mode: 'input',
-      text: '',
-      to: 'en',
-      directPaste: policy.canAutoPaste,
-      ...(targetApp ? { targetApp } : {}),
-      ...(policy.confirmRequired ? { confirmBeforePaste: true } : {})
-    })
-    win.show()
-    setBoundsProgrammatically(rect)
-    win.focus()
+    const initialHeight = policy.canAutoPaste ? COMPACT_DIRECT_BAR_HEIGHT : latest.popupHeight
+    const rect = getDirectInputRect(
+      { width: latest.popupWidth, height: initialHeight },
+      capturedHandle
+    )
+
+    const openWithRegion = (knownRegion?: IdeRegionKind): void => {
+      if (win.isDestroyed()) return
+      setBoundsProgrammatically(rect)
+      pushShow({
+        mode: 'input',
+        text: '',
+        to: 'en',
+        directPaste: policy.canAutoPaste,
+        promptId: policy.promptId,
+        ...(targetApp ? { targetApp } : {}),
+        ...(knownRegion === 'terminal' || knownRegion === 'editor'
+          ? { ideRegion: knownRegion }
+          : {}),
+        ...(policy.confirmRequired ? { confirmBeforePaste: true } : {})
+      })
+      win.show()
+      setBoundsProgrammatically(rect)
+      win.focus()
+    }
+
+    if (capturedHandle > 0 && deps.probeTargetContext) {
+      let opened = false
+      const probePromise = deps.probeTargetContext(capturedHandle).catch(() => null)
+      const fallbackTimer = setTimeout(() => {
+        if (!opened) {
+          opened = true
+          openWithRegion(undefined)
+        }
+      }, 35)
+      void probePromise.then((probed) => {
+        clearTimeout(fallbackTimer)
+        const region =
+          probed?.ideRegion === 'terminal' || probed?.ideRegion === 'editor'
+            ? probed.ideRegion
+            : undefined
+        if (!opened) {
+          opened = true
+          openWithRegion(region)
+          return
+        }
+        if (region && lastTargetHandle === capturedHandle && !win.isDestroyed()) {
+          pushTargetMeta({
+            handle: capturedHandle,
+            targetApp: probed?.exeName || targetApp,
+            ideRegion: region
+          })
+        }
+      })
+      return
+    }
+
+    openWithRegion(undefined)
   }
 
   function hide(): void {
@@ -443,11 +500,15 @@ export function createPopupWindow(deps: PopupWindowDeps): PopupWindowController 
     return pinned
   }
 
-  function resize(height: number): void {
+  function resize(height: number, compact = false): void {
     if (win.isDestroyed()) return
     const bounds = win.getBounds()
-    const clampedHeight = clampHeightForBounds(height, bounds)
-    if (clampedHeight <= bounds.height) return
+    const clampedHeight = clampHeightForBounds(height, bounds, compact)
+    if (compact) {
+      if (Math.abs(clampedHeight - bounds.height) <= 2) return
+    } else if (clampedHeight <= bounds.height) {
+      return
+    }
     const nextBounds = clampRectToDisplay({
       x: bounds.x,
       y: bounds.y,

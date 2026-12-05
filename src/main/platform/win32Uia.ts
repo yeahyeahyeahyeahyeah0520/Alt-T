@@ -31,7 +31,21 @@ const IDE_HOST_EXE_NAMES = new Set<string>([
   'windsurf.exe',
   'antigravity.exe',
   'vscodium.exe',
-  'trae.exe'
+  'trae.exe',
+  'zed.exe',
+  'idea64.exe',
+  'idea.exe',
+  'pycharm64.exe',
+  'pycharm.exe',
+  'webstorm64.exe',
+  'goland64.exe',
+  'clion64.exe',
+  'rustrover64.exe',
+  'rider64.exe',
+  'phpstorm64.exe',
+  'rubymine64.exe',
+  'datagrip64.exe',
+  'studio64.exe'
 ])
 
 const CODE_FILE_EXT_RE = /\.(?:ts|tsx|js|jsx|mjs|cjs|vue|py|go|rs|java|c|cpp|h|hpp|cs|md|json|yml|yaml|toml|sh|ps1|bat|cmd|txt|html|css|scss|sql)\b/i

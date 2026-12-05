@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { mergeConfig } from '../../../shared/config'
+import { getUiText, resolveUiLanguage } from '../../../shared/i18n'
 import { MSG } from '../../../shared/messages'
 import {
   applyLoadedConfigState,
   applyPopupShowState,
+  applyPopupTargetMeta,
   clampManualInput,
   createInitialPopupUiState,
+  cyclePopupPromptState,
   handlePopupBlurState,
+  isCompactDirectBarMode,
   isStreamEnabledForConfig,
   markSourceEditedState,
   MAX_MANUAL_INPUT_CHARS,
@@ -19,11 +23,13 @@ import {
 } from '../../../shared/popupState'
 import { detectTargetLang } from '../../../shared/text'
 import {
+  ALL_TARGET_LANGS,
   DEFAULT_CONFIG,
   TARGET_LANG_NAME,
   type AppConfig,
   type NotifyPush,
   type PopupShowPush,
+  type PopupTargetMetaPush,
   type TargetLang
 } from '../../../shared/types'
 import { useTranslate } from '../composables/useTranslate'
@@ -57,18 +63,31 @@ const {
 
 const canTranslate = computed(() => uiState.value.sourceText.trim() !== '')
 const directHotkey = computed(() => config.value.hotkeys.directInputTranslate || 'Alt+T')
+const sysLocale = typeof navigator !== 'undefined' ? navigator.language : 'zh-CN'
+const t = computed(() => getUiText(resolveUiLanguage(config.value.uiLanguage, sysLocale)))
+
+const availablePrompts = computed(() => config.value.openai.prompts)
+const activePromptLabel = computed(() => {
+  const id = uiState.value.activePromptId
+  if (id === 'cli-prompt') return t.value.modePromptPolish
+  if (id === 'translate') return t.value.modePromptLiteral
+  const found = availablePrompts.value.find((p) => p.id === id)
+  return found ? `\u2726 ${found.name}` : t.value.modePromptLiteral
+})
 
 const providerLabel = computed(() => {
   if (!resultProvider.value) return ''
   const base = resultProvider.value === 'edge' ? 'Edge' : 'OpenAI'
-  return usedFallback.value ? `${base}（备用源）` : base
+  return usedFallback.value ? t.value.providerFallbackSuffix(base) : base
 })
 
 const targetStateLabel = computed(() => {
-  if (uiState.value.targetChanged) return '目标已切换'
-  if (!uiState.value.targetApp) return '未锁定目标'
-  if (uiState.value.ideRegion === 'unknown') return '区域未明'
-  return uiState.value.ideRegion === 'terminal' ? '终端已锁定' : '窗口已锁定'
+  if (uiState.value.targetChanged) return t.value.stateTargetChanged
+  if (!uiState.value.targetApp) return t.value.stateNoTarget
+  if (uiState.value.ideRegion === 'unknown') return t.value.stateRegionUnknown
+  return uiState.value.ideRegion === 'terminal'
+    ? t.value.stateTerminalLocked
+    : t.value.stateWindowLocked
 })
 
 const targetStateClass = computed(() => {
@@ -78,16 +97,17 @@ const targetStateClass = computed(() => {
 })
 
 const networkStateLabel = computed(() => {
-  if (config.value.localOnlyMode) return '仅本机'
-  const provider = config.value.primaryProvider === 'edge' ? 'Edge' : '兼容接口'
-  return config.value.enableFallback ? `${provider} · 允许回退` : provider
+  if (config.value.localOnlyMode) return t.value.netLocalOnly
+  const provider =
+    config.value.primaryProvider === 'edge' ? t.value.netEdge : t.value.netOpenAI
+  return config.value.enableFallback ? t.value.netWithFallback(provider) : provider
 })
 
 const privacyStateLabel = computed(() => {
-  if (config.value.localOnlyMode) return '原文日志已关闭'
-  if (!config.value.historyEnabled) return '不保存历史'
-  if (config.value.historyRetentionDays === 0) return '历史仅保留本次会话'
-  return `历史保留 ${config.value.historyRetentionDays} 天`
+  if (config.value.localOnlyMode) return t.value.privacyNoOrigLog
+  if (!config.value.historyEnabled) return t.value.privacyNoHistory
+  if (config.value.historyRetentionDays === 0) return t.value.privacySessionOnly
+  return t.value.privacyRetainDays(config.value.historyRetentionDays)
 })
 
 function showLocalToast(level: NotifyPush['level'], message: string): void {
@@ -107,8 +127,8 @@ function safePopupHide(): void {
   })
 }
 
-function safePopupResize(height: number): void {
-  void window.api.popupResize(height).catch((err: unknown) => {
+function safePopupResize(height: number, compact = false): void {
+  void window.api.popupResize(height, compact).catch((err: unknown) => {
     console.error('[alt-t] popupResize failed:', err)
   })
 }
@@ -117,7 +137,7 @@ watch(
   () => uiState.value.sourceText,
   (nextVal) => {
     if (!uiState.value.manualLangLocked && nextVal.trim() !== '') {
-      uiState.value.targetLang = detectTargetLang(nextVal)
+      uiState.value.targetLang = detectTargetLang(nextVal, config.value.defaultTargetLang)
     }
   }
 )
@@ -147,7 +167,10 @@ function startTranslation(): void {
   uiState.value.protectedVerificationFailed = false
   uiState.value.protectedWarningMessage = ''
   if (!uiState.value.manualLangLocked) {
-    uiState.value.targetLang = detectTargetLang(uiState.value.sourceText)
+    uiState.value.targetLang = detectTargetLang(
+      uiState.value.sourceText,
+      config.value.defaultTargetLang
+    )
   }
   const stream = isStreamEnabledForConfig(config.value)
   uiState.value.lastSubmittedText = uiState.value.sourceText
@@ -156,6 +179,7 @@ function startTranslation(): void {
     text: uiState.value.sourceText,
     to: uiState.value.targetLang,
     stream,
+    promptId: uiState.value.activePromptId,
     ...(uiState.value.targetApp ? { targetExeName: uiState.value.targetApp } : {})
   })
 }
@@ -225,10 +249,25 @@ async function handlePasteOriginal(): Promise<void> {
 
 function handleToggleDirectPaste(): void {
   uiState.value = toggleDirectPasteState(uiState.value)
+  void nextTick(() => {
+    syncWindowHeightWithMode()
+  })
+}
+
+function handleCyclePromptMode(): void {
+  const ids = availablePrompts.value.map((p) => p.id)
+  uiState.value = cyclePopupPromptState(uiState.value, ids)
 }
 
 function handleTextareaKeydown(e: KeyboardEvent): void {
   if (e.isComposing || sourceComposingJustEnded.value || e.keyCode === 229) return
+  if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    if (availablePrompts.value.length > 1) {
+      e.preventDefault()
+      handleCyclePromptMode()
+      return
+    }
+  }
   if (e.key === 'Enter') {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault()
@@ -265,9 +304,15 @@ function selectTargetLang(lang: TargetLang): void {
   uiState.value.manualLangLocked = true
   uiState.value.targetLang = lang
   uiState.value.pendingPasteAfterDone = false
-  if (canTranslate.value) {
+  if (canTranslate.value && !uiState.value.directPasteMode) {
     startTranslation()
   }
+}
+
+function handleTargetLangChange(e: Event): void {
+  const sel = e.target as HTMLSelectElement | null
+  if (!sel) return
+  selectTargetLang(sel.value as TargetLang)
 }
 
 async function handleTogglePin(): Promise<void> {
@@ -378,6 +423,29 @@ const editableResult = ref('')
 const sourceComposingJustEnded = ref(false)
 const resultComposingJustEnded = ref(false)
 
+const isCompactBar = computed(() =>
+  isCompactDirectBarMode(
+    uiState.value,
+    status.value,
+    Boolean(editableResult.value || translatedText.value || error.value || toast.value)
+  )
+)
+
+function syncWindowHeightWithMode(): void {
+  if (isCompactBar.value) {
+    safePopupResize(148, true)
+    return
+  }
+  const expandedMin = Math.max(config.value.popupHeight, measureNaturalHeight())
+  safePopupResize(expandedMin, false)
+}
+
+watch(isCompactBar, () => {
+  void nextTick(() => {
+    syncWindowHeightWithMode()
+  })
+})
+
 function handleSourceCompositionEnd(): void {
   sourceComposingJustEnded.value = true
   setTimeout(() => {
@@ -417,6 +485,7 @@ watch([status, translatedText, protectedVerify, error], () => {
 })
 
 let unsubPopupShow: (() => void) | null = null
+let unsubPopupTargetMeta: (() => void) | null = null
 let unsubConfigChanged: (() => void) | null = null
 let unsubNotify: (() => void) | null = null
 
@@ -434,12 +503,19 @@ onMounted(async () => {
       reset()
     }
 
-    if (payload.mode === 'input') {
-      void nextTick(() => {
+    void nextTick(() => {
+      syncWindowHeightWithMode()
+      if (payload.mode === 'input') {
         textareaRef.value?.focus()
-      })
-    }
+      }
+    })
   })
+
+  if (window.api.onPopupTargetMeta) {
+    unsubPopupTargetMeta = window.api.onPopupTargetMeta((meta: PopupTargetMetaPush) => {
+      uiState.value = applyPopupTargetMeta(uiState.value, meta)
+    })
+  }
 
   unsubConfigChanged = window.api.onConfigChanged((nextCfg: AppConfig) => {
     config.value = mergeConfig(nextCfg)
@@ -462,6 +538,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleWindowKeydown)
   window.removeEventListener('blur', handleWindowBlur)
   unsubPopupShow?.()
+  unsubPopupTargetMeta?.()
   unsubConfigChanged?.()
   unsubNotify?.()
   if (toastTimer !== null) {
@@ -472,39 +549,55 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="popup-root">
+  <div class="popup-root" :class="{ 'compact-mode': isCompactBar }">
     <header class="topbar">
       <div class="title-wrap">
         <span class="title">
-          {{ uiState.directPasteMode ? 'Alt-T · 回车直填' : 'Alt-T' }}
+          {{ uiState.directPasteMode ? t.popupTitleDirect : t.popupTitleNormal }}
         </span>
         <span
           v-if="uiState.targetApp"
           class="target-badge"
-          :class="{ 'target-warn': uiState.targetChanged }"
-          :title="uiState.targetChanged ? '目标窗口已变化，请确认后再填入' : `当前目标应用：${uiState.targetApp}`"
+          :class="{
+            'target-warn': uiState.targetChanged,
+            'target-terminal': !uiState.targetChanged && uiState.ideRegion === 'terminal'
+          }"
+          :title="
+            uiState.targetChanged
+              ? t.targetChangedBadgeTitle
+              : t.targetAppBadgeTitle(uiState.targetApp)
+          "
         >
           {{ uiState.targetApp
           }}{{
             uiState.ideRegion === 'terminal'
-              ? ' · 终端'
+              ? t.regionTerminal
               : uiState.ideRegion === 'editor'
-                ? ' · 编辑器'
+                ? t.regionEditor
                 : uiState.ideRegion === 'unknown'
-                  ? ' · 区域未明'
+                  ? t.regionUnknown
                   : ''
-          }}{{ uiState.targetChanged ? '（已切换）' : '' }}
+          }}{{ uiState.targetChanged ? t.targetSwitchedSuffix : '' }}
         </span>
       </div>
       <div class="topbar-actions">
+        <button
+          v-if="availablePrompts.length > 1"
+          type="button"
+          class="mode-chip"
+          :title="t.modeSwitchTitle"
+          @click="handleCyclePromptMode"
+        >
+          {{ activePromptLabel }}
+        </button>
         <button
           type="button"
           class="icon-btn"
           :class="{ active: uiState.directPasteMode }"
           :title="
             uiState.directPasteMode
-              ? `已开启回车直填：按 Enter 直接翻译并填入终端或原窗口（IDE 内置终端推荐直接按 ${directHotkey}）`
-              : `开启回车直填模式（${directHotkey} 默认开启，IDE 内置终端推荐使用 ${directHotkey}）`
+              ? t.directToggleOnTitle(directHotkey)
+              : t.directToggleOffTitle(directHotkey)
           "
           @click="handleToggleDirectPaste"
         >
@@ -514,31 +607,31 @@ onUnmounted(() => {
           type="button"
           class="icon-btn"
           :class="{ active: pinned }"
-          :title="pinned ? '取消置顶' : '置顶窗口'"
+          :title="pinned ? t.pinOnTitle : t.pinOffTitle"
           @click="handleTogglePin"
         >
           <span aria-hidden="true">⌖</span>
         </button>
-        <button type="button" class="icon-btn" title="设置" @click="handleOpenSettings">
+        <button type="button" class="icon-btn" :title="t.settingsTitle" @click="handleOpenSettings">
           <span aria-hidden="true">⚙</span>
         </button>
-        <button type="button" class="icon-btn" title="关闭" @click="handleClose">
+        <button type="button" class="icon-btn" :title="t.closeTitle" @click="handleClose">
           <span aria-hidden="true">×</span>
         </button>
       </div>
     </header>
 
-    <div class="trust-strip" role="status" aria-live="polite">
+    <div v-if="!isCompactBar" class="trust-strip" role="status" aria-live="polite">
       <span class="trust-item" :class="targetStateClass">
         <span class="status-dot" aria-hidden="true"></span>
         {{ targetStateLabel }}
       </span>
       <span class="trust-item">
-        <span class="trust-key">数据</span>
+        <span class="trust-key">{{ t.trustDataKey }}</span>
         {{ networkStateLabel }}
       </span>
       <span class="trust-item">
-        <span class="trust-key">记录</span>
+        <span class="trust-key">{{ t.trustRecordKey }}</span>
         {{ privacyStateLabel }}
       </span>
     </div>
@@ -552,12 +645,10 @@ onUnmounted(() => {
         ref="textareaRef"
         v-model="uiState.sourceText"
         class="source-input"
-        rows="4"
+        :rows="isCompactBar ? 2 : 4"
         :maxlength="MAX_MANUAL_INPUT_CHARS"
         :placeholder="
-          uiState.directPasteMode
-            ? '极速模式：输入中文直接按 Enter 回车，自动译成英文填入终端（Shift+Enter 换行）'
-            : `输入文本：Enter 翻译，Ctrl+Enter 翻译并填入终端或原窗口，Shift+Enter 换行（IDE 内置终端推荐 ${directHotkey}）`
+          uiState.directPasteMode ? t.placeholderDirect : t.placeholderNormal(directHotkey)
         "
         @input="handleSourceInput"
         @compositionstart="sourceComposingJustEnded = false"
@@ -566,23 +657,26 @@ onUnmounted(() => {
       />
 
       <div class="toolbar">
-        <div class="lang-switch" role="group" aria-label="目标语言">
-          <button
-            type="button"
-            class="seg-btn"
-            :class="{ active: uiState.targetLang === 'en' }"
-            @click="selectTargetLang('en')"
+        <div class="lang-group">
+          <select
+            class="lang-select"
+            :value="uiState.targetLang"
+            aria-label="Target Language"
+            @change="handleTargetLangChange"
           >
-            {{ TARGET_LANG_NAME.en }}
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            :class="{ active: uiState.targetLang === 'zh-Hans' }"
-            @click="selectTargetLang('zh-Hans')"
-          >
-            {{ TARGET_LANG_NAME['zh-Hans'] }}
-          </button>
+            <option v-for="code in ALL_TARGET_LANGS" :key="code" :value="code">
+              → {{ TARGET_LANG_NAME[code] }}
+            </option>
+          </select>
+          <span v-if="isCompactBar && status === 'loading'" class="compact-loading">
+            {{ t.loadingTranslatingAndInject }}
+          </span>
+          <span v-else-if="isCompactBar" class="compact-kbd-hint">
+            <kbd>Enter</kbd> {{ t.kbdEnterDirect.replace(/^Enter\s*/, '') }}
+            <template v-if="availablePrompts.length > 1">
+              · <kbd>Tab</kbd> {{ t.kbdTabSwitchPrompt.replace(/^Tab\s*/, '') }}
+            </template>
+          </span>
         </div>
 
         <div class="toolbar-btns">
@@ -592,41 +686,42 @@ onUnmounted(() => {
             class="action-btn stop-btn"
             @click="handleCancelActive"
           >
-            停止
+            {{ t.btnStop }}
           </button>
           <template v-else>
             <button
               type="button"
               class="action-btn"
               :disabled="!canTranslate || uiState.pasting"
-              title="跳过翻译，直接将左侧/上方原文填入目标窗口"
+              :title="t.btnInsertOriginalTitle"
               @click="handlePasteOriginal"
             >
-              填入原文
+              {{ t.btnInsertOriginal }}
             </button>
             <button
+              v-if="!isCompactBar"
               type="button"
               class="action-btn"
               :disabled="!canTranslate"
-              title="Enter 仅在浮窗显示译文"
+              :title="t.btnTranslateTitle"
               @click="startTranslation"
             >
-              翻译
+              {{ t.btnTranslate }}
             </button>
             <button
               type="button"
               class="action-btn primary"
               :disabled="!canTranslate && !editableResult && !translatedText"
-              title="快捷键 Ctrl+Enter：翻译后自动切回刚才的终端或窗口并粘贴"
+              :title="t.btnInjectWindowTitle"
               @click="handleTranslateAndPaste"
             >
-              填入窗口
+              {{ t.btnInjectWindow }}
             </button>
           </template>
         </div>
       </div>
 
-      <section ref="resultPanelRef" class="result-panel">
+      <section v-if="!isCompactBar" ref="resultPanelRef" class="result-panel">
         <div
           v-if="uiState.protectedVerificationFailed || protectedVerify?.ok === false"
           class="verify-warning"
@@ -634,14 +729,16 @@ onUnmounted(() => {
           {{ uiState.protectedWarningMessage || MSG.PROTECTED_TEXT_VERIFY_FAILED }}
         </div>
         <div v-if="status === 'loading' && !translatedText" class="result-placeholder">
-          {{ uiState.pendingPasteAfterDone ? '正在翻译并准备填入原窗口...' : '正在翻译...' }}
+          {{
+            uiState.pendingPasteAfterDone ? t.loadingTranslatingAndInject : t.loadingTranslating
+          }}
         </div>
         <textarea
           v-if="status === 'done' && (editableResult || translatedText)"
           v-model="editableResult"
           class="result-editor"
           rows="4"
-          placeholder="可微调译文，按 Enter 确认填入原窗口（Shift+Enter 换行）"
+          :placeholder="t.resultEditorPlaceholder"
           @compositionstart="resultComposingJustEnded = false"
           @compositionend="handleResultCompositionEnd"
           @keydown="handleResultKeydown"
@@ -655,17 +752,19 @@ onUnmounted(() => {
             class="retry-btn"
             @click="startTranslation"
           >
-            重试
+            {{ t.btnRetry }}
           </button>
         </div>
         <div v-if="status === 'idle' && !translatedText && !error" class="result-placeholder">
-          译文将显示在此处（Ctrl+Enter 可直接译入原窗口；IDE 内置终端推荐按 {{ directHotkey }}）
+          {{ t.resultIdlePlaceholder(directHotkey) }}
         </div>
 
         <footer class="result-footer">
           <div class="provider-meta">
             <span>{{ providerLabel || networkStateLabel }}</span>
-            <span v-if="protectedVerify?.ok === true" class="verify-ok">技术片段已校验</span>
+            <span v-if="protectedVerify?.ok === true" class="verify-ok">{{
+              t.verifyPassedBadge
+            }}</span>
           </div>
           <div class="footer-actions">
             <button
@@ -674,14 +773,15 @@ onUnmounted(() => {
               :disabled="!editableResult && !translatedText"
               @click="handleCopy"
             >
-              {{ copied ? '已复制' : '复制' }}
+              {{ copied ? t.btnCopied : t.btnCopy }}
             </button>
           </div>
         </footer>
-        <div class="keyboard-hint" aria-label="键盘快捷提示">
-          <span><kbd>Enter</kbd> 翻译</span>
-          <span><kbd>Ctrl</kbd><span aria-hidden="true">+</span><kbd>Enter</kbd> 填入</span>
-          <span><kbd>Esc</kbd> 关闭</span>
+        <div class="keyboard-hint" aria-label="Keyboard Shortcuts">
+          <span>{{ t.kbdEnterTranslate }}</span>
+          <span>{{ t.kbdCtrlEnterInject }}</span>
+          <span v-if="availablePrompts.length > 1">{{ t.kbdTabSwitchPrompt }}</span>
+          <span>{{ t.kbdEscClose }}</span>
         </div>
       </section>
     </main>
@@ -696,6 +796,63 @@ onUnmounted(() => {
   flex-direction: column;
   background: var(--bg);
   color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.popup-root.compact-mode .content {
+  padding: 8px 10px 8px;
+  gap: 6px;
+}
+
+.popup-root.compact-mode .source-input {
+  min-height: 54px;
+  max-height: 76px;
+  resize: none;
+}
+
+.mode-chip {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.lang-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lang-select {
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  height: 28px;
+}
+
+.compact-kbd-hint {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact-loading {
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.target-badge.target-terminal {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
 }
 
 .topbar {

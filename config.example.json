@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "uiLanguage": "auto",
   "autoLaunch": true,
   "terminalAutoBackspace": false,
   "hotkeys": {

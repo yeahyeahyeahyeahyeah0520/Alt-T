@@ -1,5 +1,15 @@
 // ===================== Core Enums =====================
-export type TargetLang = 'en' | 'zh-Hans'
+export type TargetLang =
+  | 'en'
+  | 'zh-Hans'
+  | 'zh-Hant'
+  | 'ja'
+  | 'ko'
+  | 'fr'
+  | 'de'
+  | 'es'
+  | 'ru'
+export type UiLanguage = 'auto' | 'zh-CN' | 'en'
 export type ProviderId = 'openai' | 'edge'
 export type PopupMode = 'input' | 'selection'
 
@@ -60,6 +70,7 @@ export interface AppOverrideConfig {
 
 export interface AppConfig {
   version: 1
+  uiLanguage: UiLanguage
   autoLaunch: boolean
   terminalAutoBackspace: boolean
   hotkeys: HotkeyConfig
@@ -106,6 +117,7 @@ export const DEFAULT_PROMPTS: PromptTemplate[] = [
 
 export const DEFAULT_CONFIG: AppConfig = {
   version: 1,
+  uiLanguage: 'auto',
   autoLaunch: true,
   terminalAutoBackspace: false,
   hotkeys: {
@@ -145,8 +157,27 @@ export const DEFAULT_CONFIG: AppConfig = {
 
 export const TARGET_LANG_NAME: Record<TargetLang, string> = {
   en: 'English',
-  'zh-Hans': '简体中文'
+  'zh-Hans': '简体中文',
+  'zh-Hant': '繁體中文',
+  ja: '日本語',
+  ko: '한국어',
+  fr: 'Français',
+  de: 'Deutsch',
+  es: 'Español',
+  ru: 'Русский'
 }
+
+export const ALL_TARGET_LANGS: ReadonlyArray<TargetLang> = [
+  'en',
+  'zh-Hans',
+  'zh-Hant',
+  'ja',
+  'ko',
+  'fr',
+  'de',
+  'es',
+  'ru'
+]
 
 // ===================== Translation Contracts =====================
 export interface TranslateRequest {
@@ -228,6 +259,7 @@ export const IPC_CHANNELS = {
   translateDone: 'translate:done',
   translateError: 'translate:error',
   popupShow: 'popup:show',
+  popupTargetMeta: 'popup:target-meta',
   notify: 'notify:toast',
   configChanged: 'config:changed'
 } as const
@@ -339,6 +371,13 @@ export interface PopupShowPush {
   protectedVerificationFailed?: boolean
   protectedWarningMessage?: string
   initialTranslatedText?: string
+  promptId?: string
+}
+
+export interface PopupTargetMetaPush {
+  handle: number
+  targetApp: string
+  ideRegion?: IdeRegionKind
 }
 
 export interface NotifyPush {
@@ -355,7 +394,7 @@ export interface RendererApi {
   clipboardWrite(text: string): Promise<void>
   popupPin(pinned: boolean): Promise<boolean>
   popupHide(): Promise<void>
-  popupResize(height: number): Promise<void>
+  popupResize(height: number, compact?: boolean): Promise<void>
   popupPasteToTarget(args: PopupPasteArgs): Promise<PopupPasteReply>
   settingsOpen(): Promise<void>
   hotkeyCheck(accelerator: string): Promise<HotkeyCheckReply>
@@ -366,6 +405,7 @@ export interface RendererApi {
   onTranslateDone(cb: (p: TranslateDonePush) => void): () => void
   onTranslateError(cb: (p: TranslateErrorPush) => void): () => void
   onPopupShow(cb: (p: PopupShowPush) => void): () => void
+  onPopupTargetMeta?(cb: (p: PopupTargetMetaPush) => void): () => void
   onNotify(cb: (p: NotifyPush) => void): () => void
   onConfigChanged(cb: (p: AppConfig) => void): () => void
 }

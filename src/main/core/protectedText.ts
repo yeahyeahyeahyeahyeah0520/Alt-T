@@ -4,6 +4,7 @@ export type ProtectedKind =
   | 'url'
   | 'path'
   | 'env'
+  | 'slash'
   | 'flag'
   | 'mention'
 
@@ -49,8 +50,15 @@ interface Candidate {
 const TOKEN_OPEN = '[['
 const TOKEN_CLOSE = ']]'
 const WINDOWS_DRIVE_RE = /^[A-Za-z]:\\/
+const CJK_SENTENCE_PUNCT_CHARS =
+  '\u3001\u3002\uff0c\uff1b\uff1a\uff01\uff1f\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u201c\u201d\u2018\u2019'
+const LEAD_DELIM_SRC = `(^|[\\s([{"'\`=:${CJK_SENTENCE_PUNCT_CHARS}])`
+const TRAIL_DELIM_SRC = `(?=$|[\\s)\\]}>"'\`,.;:!?${CJK_SENTENCE_PUNCT_CHARS}])`
+const TRAILING_PUNCT_TRIM_RE = new RegExp(`[.,;:!?\\u3001\\u3002\\uff0c\\uff1b\\uff1a\\uff01\\uff1f]+$`)
 const CODE_EXTENSION_PATH_RE =
-  /\.(?:ts|tsx|js|jsx|mjs|cjs|vue|py|go|rs|java|c|cpp|h|hpp|cs|json|ya?ml|toml|md|txt|sh|ps1|bat|cmd|exe|dll|so|dylib|ini|cfg|conf|env|lock|log|sql|html|css|scss)$/i
+  /\.(?:ts|tsx|js|jsx|mjs|cjs|vue|svelte|py|go|rs|java|kt|kts|swift|rb|php|c|cpp|h|hpp|cs|fs|json|jsonc|ya?ml|toml|md|mdx|txt|sh|bash|zsh|ps1|bat|cmd|vbs|exe|dll|so|dylib|ini|cfg|conf|env|lock|log|sql|graphql|proto|prisma|html|css|scss|less)$/i
+const WELL_KNOWN_CONFIG_FILE_RE =
+  /^(?:Dockerfile(?:\.[A-Za-z0-9._-]+)?|Makefile|CMakeLists\.txt|Cargo\.toml|Cargo\.lock|package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|tsconfig(?:\.[A-Za-z0-9._-]+)?\.json|pyproject\.toml|requirements\.txt|go\.mod|go\.sum|docker-compose(?:\.[A-Za-z0-9._-]+)?\.ya?ml|\.env(?:\.[A-Za-z0-9._-]+)?|\.gitignore)$/i
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -168,7 +176,7 @@ function trimUrlTrailingPunctuation(raw: string): string {
   let s = raw
   while (s.length > 0) {
     const last = s[s.length - 1]
-    if ('.,;:!?<>"\''.includes(last)) {
+    if (('.,;:!?<>"\'' + CJK_SENTENCE_PUNCT_CHARS).includes(last)) {
       s = s.slice(0, -1)
       continue
     }
@@ -250,7 +258,7 @@ function scanQuotedPaths(input: string): Candidate[] {
 }
 
 function trimTrailingSentencePunctuation(raw: string): string {
-  return raw.replace(/[.,;:!?]+$/, '')
+  return raw.replace(TRAILING_PUNCT_TRIM_RE, '')
 }
 
 function scanUnquotedPaths(input: string): Candidate[] {
@@ -298,8 +306,10 @@ function scanUnquotedPaths(input: string): Candidate[] {
   )
 
   // POSIX & relative paths (avoid matching dates 2026/11/24 or word/word prose)
-  const posixRe =
-    /(^|[\s([{"'`=:])(\.\.?\/[^\s<>"'`()[\]{},;!?]+|\/(?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]*|\/[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8})(?=$|[\s)\]}>"'`,.;:!?])/g
+  const posixRe = new RegExp(
+    `${LEAD_DELIM_SRC}(\\.\\.?\\/[^\\s<>"'\`()[\\]{},;!?${CJK_SENTENCE_PUNCT_CHARS}]+|\\/(?:[A-Za-z0-9._-]+\\/)+[A-Za-z0-9._-]*|\\/[A-Za-z0-9._-]+\\.[A-Za-z0-9]{1,8})${TRAIL_DELIM_SRC}`,
+    'g'
+  )
   while ((m = posixRe.exec(input)) !== null) {
     const lead = m[1]
     const val = m[2]
@@ -309,6 +319,44 @@ function scanUnquotedPaths(input: string): Candidate[] {
       end: m.index + lead.length + val.length,
       kind: 'path',
       priority: 83,
+      value: val
+    })
+  }
+
+  // Repo-relative paths without leading ./ (e.g. src/main/ipc.ts, .github/workflows/ci.yml)
+  const repoRelPathRe = new RegExp(
+    `${LEAD_DELIM_SRC}((?:\\.?[A-Za-z0-9_-]+[\\/\\\\])+[A-Za-z0-9._-]+)${TRAIL_DELIM_SRC}`,
+    'g'
+  )
+  while ((m = repoRelPathRe.exec(input)) !== null) {
+    const lead = m[1]
+    const val = trimTrailingSentencePunctuation(m[2])
+    if (!val || val.includes('://') || WINDOWS_DRIVE_RE.test(val)) continue
+    const lastSep = Math.max(val.lastIndexOf('/'), val.lastIndexOf('\\'))
+    const baseName = lastSep >= 0 ? val.slice(lastSep + 1) : val
+    if (!CODE_EXTENSION_PATH_RE.test(baseName) && !WELL_KNOWN_CONFIG_FILE_RE.test(baseName)) {
+      continue
+    }
+    results.push({
+      start: m.index + lead.length,
+      end: m.index + lead.length + val.length,
+      kind: 'path',
+      priority: 82,
+      value: val
+    })
+  }
+
+  // Standalone well-known project config files (e.g. package.json, Cargo.toml, Dockerfile)
+  const bareFileRe = new RegExp(`${LEAD_DELIM_SRC}([A-Za-z0-9._-]+)${TRAIL_DELIM_SRC}`, 'g')
+  while ((m = bareFileRe.exec(input)) !== null) {
+    const lead = m[1]
+    const val = trimTrailingSentencePunctuation(m[2])
+    if (!val || !WELL_KNOWN_CONFIG_FILE_RE.test(val)) continue
+    results.push({
+      start: m.index + lead.length,
+      end: m.index + lead.length + val.length,
+      kind: 'path',
+      priority: 81,
       value: val
     })
   }
@@ -348,28 +396,45 @@ function collectAllCandidates(input: string): Candidate[] {
     )
   )
 
+  // @mentions, @file/path references (e.g. @src/main/ipc.ts), and scoped packages
+  candidates.push(
+    ...scanRegexCandidates(
+      input,
+      new RegExp(`${LEAD_DELIM_SRC}(@[A-Za-z0-9._-]+(?:[\\/\\\\][A-Za-z0-9._-]+)*)${TRAIL_DELIM_SRC}`, 'g'),
+      'mention',
+      86,
+      (_raw, m) => {
+        const val = trimTrailingSentencePunctuation(m[2])
+        return val.length > 1 ? { startOffset: m[1].length, value: val } : null
+      }
+    )
+  )
+
+  // AI CLI /slash commands (e.g. /compact, /plan, /review, /clear)
+  candidates.push(
+    ...scanRegexCandidates(
+      input,
+      new RegExp(`${LEAD_DELIM_SRC}(\\/[A-Za-z][A-Za-z0-9_-]{1,31})${TRAIL_DELIM_SRC}`, 'g'),
+      'slash',
+      72,
+      (_raw, m) => ({ startOffset: m[1].length, value: m[2] })
+    )
+  )
+
   // CLI flags
   candidates.push(
     ...scanRegexCandidates(
       input,
-      /(^|[\s([{"'`])(--[A-Za-z0-9][A-Za-z0-9-]*(?:=(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s"'`,;!?)\]}]+))?|-[A-Za-z][A-Za-z0-9]{0,7})(?=$|[\s"'`,.;:!?)\]}])/g,
+      new RegExp(
+        `${LEAD_DELIM_SRC}(--[A-Za-z0-9][A-Za-z0-9-]*(?:=(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s"'\`,;!?${CJK_SENTENCE_PUNCT_CHARS})\\]}]+))?|-[A-Za-z][A-Za-z0-9]{0,7})${TRAIL_DELIM_SRC}`,
+        'g'
+      ),
       'flag',
       70,
       (_raw, m) => {
         const val = trimTrailingSentencePunctuation(m[2])
         return val.length > 0 ? { startOffset: m[1].length, value: val } : null
       }
-    )
-  )
-
-  // @mentions and scoped packages
-  candidates.push(
-    ...scanRegexCandidates(
-      input,
-      /(^|[\s([{"'`])(@[A-Za-z0-9_-]+(?:\/[A-Za-z0-9._-]+)?)(?=$|[\s"'`,.;:!?)\]}])/g,
-      'mention',
-      65,
-      (_raw, m) => ({ startOffset: m[1].length, value: m[2] })
     )
   )
 
@@ -556,5 +621,77 @@ export function restoreAndVerifyProtectedText(
     ...(reason ? { reason } : {}),
     missingTokens,
     unexpectedTokens
+  }
+}
+
+export interface StreamingProtectedRestorer {
+  push(delta: string): string
+  flush(): string
+}
+
+function findStreamingHoldbackIndex(buf: string, prefix: string): number {
+  const headTarget = `${TOKEN_OPEN}${prefix}_`
+  const maxWindow = headTarget.length + 12
+  const start = Math.max(0, buf.length - maxWindow)
+  for (let i = start; i < buf.length; i++) {
+    if (buf[i] !== '[') continue
+    const tail = buf.slice(i)
+    if (tail.length <= headTarget.length) {
+      if (headTarget.startsWith(tail)) {
+        return i
+      }
+      continue
+    }
+    if (tail.startsWith(headTarget)) {
+      const rest = tail.slice(headTarget.length)
+      if (/^(?:0|[1-9]\d*)?\]?$/.test(rest)) {
+        return i
+      }
+    }
+  }
+  return buf.length
+}
+
+/**
+ * Incrementally restores canonical `[[PREFIX_N]]` placeholders across arbitrary SSE chunk boundaries
+ * so streaming UI never flickers raw placeholder tokens while final verification still checks raw text.
+ */
+export function createStreamingProtectedRestorer(
+  state: ProtectedTextResult
+): StreamingProtectedRestorer {
+  if (!state.hasProtected || state.spans.length === 0) {
+    return {
+      push: (delta: string) => delta,
+      flush: () => ''
+    }
+  }
+
+  const spanById = new Map<number, string>(state.spans.map((s) => [s.id, s.value]))
+  const escapedPrefix = escapeRegExp(state.prefix)
+  const exactTokenRe = new RegExp(`\\[\\[${escapedPrefix}_(0|[1-9]\\d*)\\]\\]`, 'g')
+  let buffer = ''
+
+  const replaceComplete = (input: string): string =>
+    input.replace(exactTokenRe, (full, idStr: string) => {
+      const id = Number.parseInt(idStr, 10)
+      return spanById.get(id) ?? full
+    })
+
+  return {
+    push(delta: string): string {
+      if (delta === '') return ''
+      buffer = replaceComplete(buffer + delta)
+      const cut = findStreamingHoldbackIndex(buffer, state.prefix)
+      if (cut <= 0) return ''
+      const ready = buffer.slice(0, cut)
+      buffer = buffer.slice(cut)
+      return ready
+    },
+    flush(): string {
+      if (buffer === '') return ''
+      const rest = replaceComplete(buffer)
+      buffer = ''
+      return rest
+    }
   }
 }

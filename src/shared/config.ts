@@ -1,4 +1,5 @@
 import {
+  ALL_TARGET_LANGS,
   DEFAULT_CONFIG,
   DEFAULT_PROMPTS,
   type AppConfig,
@@ -12,6 +13,7 @@ import {
   type ProxyConfig,
   type TargetLang
 } from './types'
+import { isUiLanguage } from './i18n'
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -25,8 +27,10 @@ function cloneDefaultPrompts(): PromptTemplate[] {
   return DEFAULT_PROMPTS.map((p) => ({ ...p }))
 }
 
+const TARGET_LANG_SET: ReadonlySet<string> = new Set(ALL_TARGET_LANGS)
+
 export function isTargetLang(v: unknown): v is TargetLang {
-  return v === 'en' || v === 'zh-Hans'
+  return typeof v === 'string' && TARGET_LANG_SET.has(v)
 }
 
 export function isProviderId(v: unknown): v is ProviderId {
@@ -141,6 +145,18 @@ export const OPENAI_PROVIDER_PRESETS: ReadonlyArray<OpenAIProviderPreset> = [
     label: '硅基流动 (SiliconFlow)',
     baseUrl: 'https://api.siliconflow.cn/v1',
     model: 'Qwen/Qwen2.5-7B-Instruct'
+  },
+  {
+    id: 'groq',
+    label: 'Groq (Llama 3.3 极速)',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'llama-3.3-70b-versatile'
+  },
+  {
+    id: 'gemini',
+    label: 'Google Gemini (OpenAI 兼容)',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-flash'
   }
 ]
 
@@ -571,6 +587,7 @@ export function mergeConfig(raw: unknown): AppConfig {
 
   return {
     version: 1,
+    uiLanguage: isUiLanguage(raw.uiLanguage) ? raw.uiLanguage : DEFAULT_CONFIG.uiLanguage,
     autoLaunch: typeof raw.autoLaunch === 'boolean' ? raw.autoLaunch : DEFAULT_CONFIG.autoLaunch,
     terminalAutoBackspace:
       typeof raw.terminalAutoBackspace === 'boolean'

@@ -14,9 +14,11 @@
 
 ## Download & Quick Install
 
-Download prebuilt Windows binaries from the [**Latest GitHub Release**](https://github.com/yeahyeahyeahyeahyeah0520/Alt-T/releases/latest):
-- **`Alt-T-<version>-setup.exe`** — Standard NSIS installer (custom install directory, Start Menu shortcut, optional Startup launch).
-- **`Alt-T-<version>-portable.exe`** — Single-file portable executable (no installation required).
+Download prebuilt Windows & macOS binaries from the [**Latest GitHub Release**](https://github.com/yeahyeahyeahyeahyeah0520/Alt-T/releases/latest):
+- **`Alt-T-<version>-setup.exe`** — Standard Windows NSIS installer (custom install directory, Start Menu shortcut, optional Startup launch).
+- **`Alt-T-<version>-win-x64.zip`** — Zero-extraction instant-launch Windows archive.
+- **`Alt-T-<version>-portable.exe`** — Single-file Windows portable executable.
+- **`Alt-T-<version>-mac-<arch>.dmg`** — macOS disk image (native `CGEvent` keystroke injection).
 
 > [!NOTE]
 > **Windows SmartScreen Notice (Unsigned Open-Source Build)**: Because community builds do not yet carry a commercial EV code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** after verifying the file hash against the release's `SHA256SUMS.txt`:
@@ -65,13 +67,14 @@ Typing non-ASCII / CJK prompts directly inside terminal TUIs (`Claude Code`, `Co
 
 ## Feature Highlights
 
-- **⚡ One-Key Terminal Direct-Paste (`Alt + T`)**: Cursor-anchored floating input bar with `directPaste` locked to `English`, single-key `Enter` translation + paste, and automatic `VK_MASK (0xE8)` injection to suppress stray Alt menu activation.
+- **⚡ Sleek `Alt + T` Spotlight Bar & Caret/Window-Aware Positioning**: Opens a compact command bar anchored to your active text caret (`rcCaret`) or centered inside your active terminal window (never drifting to a secondary monitor where your mouse was parked), with `Tab` one-key switching between **`⚡ Literal`** (`translate`) and **`✨ CLI Polish`** (`cli-prompt`), single-key `Enter` translation + injection, and `VK_MASK (0xE8)` Alt-menu suppression.
+- **🌍 Auto-Adaptive Bilingual UI (`zh-CN` / `en`) & 9 Target Languages**: Interface follows system locale (`Auto` / `简体中文` / `English`) and translates across `English`, `简体中文`, `繁體中文`, `日本語`, `한국어`, `Français`, `Deutsch`, `Español`, and `Русский`.
 - **🛡️ `SIGINT`-Safe Smart Replace (`Alt + R`)**:
   - **GUI Apps**: Captures selection, auto-detects language (`zh-Hans` ↔ `en`), and replaces in-place.
   - **Terminals (Option A Default + Option B Toggle)**: Classifies windows by Win32 class first (`CASCADIA_HOSTING_WINDOW_CLASS`, `ConsoleWindowClass`, `mintty`, `VirtualConsoleClass`) and process name (`wt.exe`, `wezterm-gui.exe`, `alacritty.exe`, `ghostty.exe`, `warp.exe`, `waveterm.exe`, `putty.exe`, `kitty.exe`, `xshell.exe`, `mobaxterm.exe`), ensuring `^C` is never sent. See [Terminal & IDE Integrated Terminal Guidance](#terminal--ide-integrated-terminal-guidance).
 - **🔍 Non-Destructive Selection Stream (`Alt + E`)**: Highlights text in any window and streams the translation beside your cursor (`AbortController`-wired for both streaming and non-streaming requests).
-- **🔌 Zero-Config Dual Engine, Dual-Path Edge Resilience & One-Click Test**: Works out of the box via Microsoft Edge (`edge`, with automatic `translatetext` → `auth` Bearer token cognitive v3 failover) and supports any OpenAI-compatible endpoint (`Ollama`, `DeepSeek`, `OpenAI`, `OpenRouter`, `SiliconFlow`, or keyless local loopback LLMs) with quick presets, an isolated **Test Connection** button in Settings, and automatic failover (`enableFallback`).
-- **🧱 Prompt-Injection-Hardened Developer Templates & Technical Fragment Protection**: Built-in `translate` and `cli-prompt` templates treat input strictly as literal source text, while `protectTechnicalText` (`true` by default) masks fenced/inline code, URLs, Windows/POSIX paths (including CJK & spaces), CLI `--flags`, env vars, and `@mentions` with collision-free placeholders (`[[ALTT_N]]`)—aborting auto-paste and holding in preview whenever any placeholder is missing, duplicated, invented, or corrupted.
+- **🔌 Zero-Config Dual Engine, Dual-Path Edge Resilience & One-Click Test**: Works out of the box via Microsoft Edge (`edge`, with automatic `translatetext` → `auth` Bearer token cognitive v3 failover) and supports any OpenAI-compatible endpoint (`Ollama`, `Groq`, `Gemini`, `DeepSeek`, `OpenAI`, `OpenRouter`, `SiliconFlow`, or keyless local loopback LLMs) with quick presets, an isolated **Test Connection** button in Settings, and automatic failover (`enableFallback`).
+- **🧱 Prompt-Injection-Hardened Developer Templates, AI-CLI Token Guard & Zero-Flicker Streaming**: Built-in `translate` and `cli-prompt` templates treat input strictly as literal source text, while `protectTechnicalText` (`true` by default) masks fenced/inline code, URLs, Windows/POSIX/repo-relative paths (`src/main/ipc.ts`, `package.json`), CLI `--flags`, `/slash` commands (`/compact`, `/review`), env vars, and multi-segment `@file` mentions (`@src/main/ipc.ts`) with collision-free placeholders (`[[ALTT_N]]`)—restoring tokens seamlessly in real time during SSE streaming while aborting auto-paste whenever any placeholder is missing, duplicated, invented, or corrupted.
 - **🔒 Hardened Security & Privacy**:
   - **Strict Local-Only Mode (`localOnlyMode`)**: Auto-enabled when applying local loopback presets or toggled in Settings; enforces loopback-only URLs and connect-time DNS IP checks, bypasses proxy agents, blocks HTTP `3xx` redirects, and forbids external providers (`edge`) and fallback egress.
   - **Privacy-First Logging, History Retention & DPAPI No-Plaintext Fallback**: Original text preview logging (`logOriginalTextPreview`) defaults to `false` (metadata only); history defaults to `30`-day retention (`0` keeps session history in RAM only); `safeStorage` encryption failures keep API keys memory-only for the session without writing plaintext to disk or overwriting valid ciphertext.
@@ -101,7 +104,7 @@ Typing non-ASCII / CJK prompts directly inside terminal TUIs (`Claude Code`, `Co
 > **Inside VS Code, Cursor, Windsurf, or Antigravity integrated terminals, always prefer `Alt + T` (`directInputTranslate`).**
 >
 > `Code.exe` stays classified as `'normal'` for regular editor panes so normal text selection continues to use `Ctrl+C` / `Ctrl+V`. To guard integrated terminals from accidental `^C` (`SIGINT`), Alt-T layers three protections:
-> 1. **Off-Thread Windows UI Automation Worker**: On known Electron/JetBrains IDEs (`code.exe`, `cursor.exe`, `windsurf.exe`, `antigravity.exe`, `vscodium.exe`, `trae.exe`, etc.), Alt-T runs UIA checks inside an isolated Node `worker_threads` worker (`win32UiaWorker.ts`) with timeout termination and circuit breaking, classifying focus into a tri-state `'editor' | 'terminal' | 'unknown'`. Confirmed terminal panes upgrade to `'wt'` (`Ctrl+Shift+C` / safe preview), whereas `'unknown'` (timeout, PID mismatch, or non-editor widgets) refuses blind `Ctrl+C` / `Ctrl+Shift+C` and switches to direct input (`Alt+R`) or manual copy prompt (`Alt+E`).
+> 1. **Off-Thread Windows UI Automation Worker**: On known Electron, JetBrains, and native IDEs (`code.exe`, `cursor.exe`, `windsurf.exe`, `antigravity.exe`, `vscodium.exe`, `trae.exe`, `zed.exe`, `idea64.exe`, `pycharm64.exe`, `webstorm64.exe`, `goland64.exe`, `rustrover64.exe`, etc.), Alt-T runs UIA checks inside an isolated Node `worker_threads` worker (`win32UiaWorker.ts`) with timeout termination and circuit breaking, classifying focus into a tri-state `'editor' | 'terminal' | 'unknown'`. Both `Alt + T` and `Alt + R` automatically upgrade confirmed integrated terminal panes to `'wt'` (`Ctrl+Shift+V` / `Ctrl+Shift+C`), whereas `'unknown'` refuses blind `Ctrl+C` / `Ctrl+Shift+C` on `Alt + R`/`Alt + E`.
 > 2. **Zero-`Ctrl+C` Force-Popup List (`forcePopupOnReplaceExes`)**: If accessibility is disabled in your IDE, add `code.exe` (or `cursor.exe`) in Settings under **防误触强制浮窗**—pressing `Alt + R` on those executables skips `Ctrl+C` entirely and opens the `Alt + T` direct-input bar.
 > 3. **Direct Input Flow (`Alt + T`)**: Never sends a copy keystroke and pastes cleanly into every IDE integrated terminal.
 

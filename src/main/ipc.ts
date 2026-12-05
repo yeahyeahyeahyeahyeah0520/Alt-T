@@ -224,10 +224,11 @@ export function registerIpc(deps: IpcDeps): void {
       : []
 
     const autoLaunchChanged = prev.autoLaunch !== saved.autoLaunch
+    const uiLangChanged = prev.uiLanguage !== saved.uiLanguage
     if (autoLaunchChanged) {
       deps.syncAutoLaunch?.(saved.autoLaunch)
     }
-    if (autoLaunchChanged || hotkeysChanged) {
+    if (autoLaunchChanged || hotkeysChanged || uiLangChanged) {
       deps.tray.rebuildMenu()
     }
     broadcastConfigChanged(saved)
@@ -274,7 +275,7 @@ export function registerIpc(deps: IpcDeps): void {
     if (!isRecord(raw) || typeof raw.height !== 'number' || !Number.isFinite(raw.height)) {
       throw badArgsError(IPC_CHANNELS.popupResize)
     }
-    deps.popupWindow.resize(raw.height)
+    deps.popupWindow.resize(raw.height, raw.compact === true)
   })
 
   ipcMain.handle(

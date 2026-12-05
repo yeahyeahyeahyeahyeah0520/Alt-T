@@ -20,6 +20,17 @@ describe('detectTargetLang', () => {
     assert.equal(detectTargetLang(''), 'zh-Hans')
     assert.equal(detectTargetLang('123 !?'), 'zh-Hans')
   })
+
+  it('supports bidirectional detection for Japanese, Korean, Russian, and Traditional Chinese preferences', () => {
+    assert.equal(detectTargetLang('こんにちは世界', 'ja'), 'en')
+    assert.equal(detectTargetLang('fix race condition', 'ja'), 'ja')
+    assert.equal(detectTargetLang('\uc548\ub155\ud558\uc138\uc694', 'ko'), 'en')
+    assert.equal(detectTargetLang('refactor module', 'ko'), 'ko')
+    assert.equal(detectTargetLang('\u041f\u0440\u0438\u0432\u0435\u0442', 'ru'), 'en')
+    assert.equal(detectTargetLang('check logs', 'ru'), 'ru')
+    assert.equal(detectTargetLang('請檢查設定', 'zh-Hant'), 'en')
+    assert.equal(detectTargetLang('check config', 'zh-Hant'), 'zh-Hant')
+  })
 })
 
 describe('truncatePreview', () => {

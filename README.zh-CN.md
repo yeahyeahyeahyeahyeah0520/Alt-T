@@ -14,9 +14,11 @@
 
 ## 下载与快速安装
 
-前往 [**GitHub 最新发行版页面**](https://github.com/yeahyeahyeahyeahyeah0520/Alt-T/releases/latest) 直接下载 Windows 预构建二进制：
-- **`Alt-T-<version>-setup.exe`** — 标准 NSIS 安装包（支持自定义目录、开始菜单快捷方式与开机自启）。
-- **`Alt-T-<version>-portable.exe`** — 单文件绿色便携版（免安装直接运行）。
+前往 [**GitHub 最新发行版页面**](https://github.com/yeahyeahyeahyeahyeah0520/Alt-T/releases/latest) 直接下载 Windows 与 macOS 预构建安装包：
+- **`Alt-T-<version>-setup.exe`** — 标准 Windows NSIS 安装包（支持自定义目录、开始菜单快捷方式与开机自启）。
+- **`Alt-T-<version>-win-x64.zip`** — 免解压等待、毫秒级冷启动的绿色压缩包。
+- **`Alt-T-<version>-portable.exe`** — 单文件 Windows 绿色便携版。
+- **`Alt-T-<version>-mac-<arch>.dmg`** — macOS 原生安装包（基于 `CGEvent` 低延迟注入）。
 
 > [!NOTE]
 > **Windows SmartScreen（智能筛选器）首次运行提示**：由于开源社区版本暂未购买商业代码签名证书，首次运行可能弹出“Windows 已保护你的电脑”。建议先按下方命令核对发行版附带的 `SHA256SUMS.txt` 校验和，确认一致后点击 **更多信息 → 仍要运行**：
@@ -65,13 +67,14 @@
 
 ## 核心特性
 
-- **⚡ 极速译入终端/窗口（`Alt + T`）**：光标旁唤出默认开启 `⚡ 回车直填`（锁定目标语言为 `English`）的输入框，自动注入 `VK_MASK (0xE8)` 防止误激活目标窗口菜单栏，单键 `Enter` 完成翻译并上屏。
+- **⚡ 极简胶囊态 `Alt + T` 与光标/窗口感知定位**：优先跟随当前输入光标（`rcCaret`）或在激活终端窗口内居中呼出紧凑型极速输入条（杜绝双屏下跟随鼠标漂移到副屏），支持 **`Tab` 单键切换 `⚡ 直译` / `✨ CLI精炼`** 模板、单键 `Enter` 翻译直填与 `VK_MASK (0xE8)` 防菜单栏误触。
+- **🌍 中英双语自适应界面与 9 大互译语种**：界面自动跟随系统语言（支持 `Auto / 简体中文 / English` 手动切换），支持 `English`、`简体中文`、`繁體中文`、`日本語`、`한국어`、`Français`、`Deutsch`、`Español`、`Русский` 双向智能检测互译。
 - **🛡️ 防 `^C` 智能双模替换（`Alt + R`）**：
   - **普通 GUI 软件**：自动判断中英方向（`zh-Hans` ↔ `en`）并原地替换选中文本。
   - **终端窗口（默认 Option A + 可选 Option B）**：按 Win32 窗口类名优先识别（`CASCADIA_HOSTING_WINDOW_CLASS`、`ConsoleWindowClass`、`mintty`、`VirtualConsoleClass`）并结合进程名（`wt.exe`、`wezterm-gui.exe`、`alacritty.exe`、`ghostty.exe`、`warp.exe`、`waveterm.exe`、`putty.exe`、`kitty.exe`、`xshell.exe`、`mobaxterm.exe`），确保**绝不误发 `^C`**。详见[终端与 IDE 内置终端使用指引](#终端与-ide-内置终端使用指引)。
 - **🔍 划词流式翻译（`Alt + E`）**：选中终端报错或技术文档，在光标旁实时流式展示译文，不修改原窗口（流式与非流式均接入 `AbortController` 取消链路）。
-- **🔌 免配置双引擎、Edge 双路径容灾与一键测速**：开箱即用 **Edge 免费直连**（`edge`，内置 `translatetext` → `auth` 令牌认知接口二级容灾），支持任意 **OpenAI 兼容接口**（内置 `Ollama`、`DeepSeek`、`OpenAI`、`OpenRouter`、`硅基流动` 快速预设与无副作用「测试连接」按钮），主备自动回退（`enableFallback`）。
-- **🧱 防注入开发者模板与技术片段保护**：内置 `translate` 与 `cli-prompt` 模板严格将输入视作待译纯文本；默认开启 `protectTechnicalText`，自动将代码块、行内代码、URL、Windows/POSIX 路径（含中文与空格）、命令行 `--flags`、环境变量与 `@mentions` 替换为防冲突占位符（`[[ALTT_N]]`），若模型丢漏、重复、伪造或损坏占位符，自动拦截粘贴并停留在浮窗提示人工核对。
+- **🔌 免配置双引擎、Edge 双路径容灾与一键测速**：开箱即用 **Edge 免费直连**（`edge`，内置 `translatetext` → `auth` 令牌认知接口二级容灾），支持任意 **OpenAI 兼容接口**（内置 `Ollama`、`Groq`、`Gemini`、`DeepSeek`、`OpenAI`、`OpenRouter`、`硅基流动` 快速预设与无副作用「测试连接」按钮），主备自动回退（`enableFallback`）。
+- **🧱 防注入开发者模板、AI CLI 符号保护与零闪烁流式还原**：内置 `translate` 与 `cli-prompt` 模板严格将输入视作待译纯文本；默认开启 `protectTechnicalText`，自动保护代码块、行内代码、URL、Windows/POSIX/仓库相对路径（`src/main/ipc.ts`、`package.json`）、命令行 `--flags`、`/slash` 指令（`/compact`、`/review`）、环境变量与多级 `@file` 引用（`@src/main/ipc.ts`），流式输出阶段实时无感还原占位符，若模型丢漏、重复、伪造或损坏占位符则自动拦截粘贴并停留在浮窗提示核对。
 - **🔒 系统级安全与隐私加固**：
   - **严格仅本地模式（`localOnlyMode`）**：选用本地预设自动启用或手动开启，同时校验请求 URL 与连接时 DNS 解析 IP 均为本机回环（`localhost` / `127.0.0.0/8` / `::1`），强制绕过代理、拦截 `3xx` 重定向，并禁止回退或测速任何外网源（如 `edge`）。
   - **日志/历史隐私与密钥无明文降级**：默认关闭原文预览日志（`logOriginalTextPreview: false`），历史默认保留 `30` 天（设 `0` 仅当前会话内存保留，不落盘）；`safeStorage` 不可用或加密失败时密钥仅留存会话内存并提示警告，绝不以明文写入磁盘或覆盖已有密文。
@@ -101,7 +104,7 @@
 > **在 VS Code、Cursor、Windsurf 或 Antigravity 的内置终端中，强烈建议直接使用 `Alt + T`（极速译入终端/窗口）。**
 >
 > `Code.exe` 在普通编辑区保持为 `'normal'`（常规窗口）以确保划词仍可正常使用 `Ctrl+C` / `Ctrl+V`。为防止在内置终端误发 `^C`（`SIGINT`），Alt-T 提供三层组合防护：
-> 1. **工作线程隔离的 Windows `UI Automation` 三态探测**：针对已知 IDE（`code.exe`、`cursor.exe`、`windsurf.exe`、`antigravity.exe`、`vscodium.exe`、`trae.exe` 等），探测逻辑运行在独立的 `worker_threads` 工作线程（`win32UiaWorker.ts`）中并带超时终止与熔断，输出 `'editor' | 'terminal' | 'unknown'` 三态结果。确认焦点在集成终端时自动切换为 `'wt'`；当返回 `'unknown'`（超时、PID 不匹配或处于 Chat/SCM 等非主编辑组件）时绝不盲发 `Ctrl+C`/`Ctrl+Shift+C`，`Alt+R` 安全切入输入条，`Alt+E` 提示手动复制。
+> 1. **工作线程隔离的 Windows `UI Automation` 三态探测**：针对已知 Electron、JetBrains 与原生 IDE（`code.exe`、`cursor.exe`、`windsurf.exe`、`antigravity.exe`、`vscodium.exe`、`trae.exe`、`zed.exe`、`idea64.exe`、`pycharm64.exe`、`webstorm64.exe`、`goland64.exe`、`rustrover64.exe` 等），探测逻辑运行在独立的 `worker_threads` 工作线程（`win32UiaWorker.ts`）中并带超时终止与熔断，输出 `'editor' | 'terminal' | 'unknown'` 三态结果。无论是 `Alt + T` 还是 `Alt + R`，确认焦点在集成终端时均自动切换为 `'wt'`（`Ctrl+Shift+V` / `Ctrl+Shift+C`）；当 `Alt + R` / `Alt + E` 返回 `'unknown'` 时绝不盲发 `Ctrl+C`/`Ctrl+Shift+C`。
 > 2. **零 `Ctrl+C` 强制浮窗名单（`forcePopupOnReplaceExes`）**：如果编辑器关闭了无障碍树，可在设置页「防误触强制浮窗」中填入 `code.exe` 等进程名——对这些进程按 `Alt + R` 将彻底跳过 `Ctrl+C`，直接切换为 `Alt + T` 独立输入条。
 > 3. **极速直填工作流（`Alt + T`）**：全程不向目标窗口发送复制键，天然零 `^C` 风险。
 

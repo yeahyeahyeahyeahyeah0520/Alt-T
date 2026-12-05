@@ -1,4 +1,5 @@
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
+import { getUiText, resolveUiLanguage } from '../shared/i18n'
 import type { AppConfig } from '../shared/types'
 import { logError, logWarn } from './services/logger'
 
@@ -103,12 +104,14 @@ export function createTray(deps: TrayDeps): TrayController {
 
   function buildContextMenu(): Menu {
     const cfg = deps.getConfig()
+    const sysLocale = typeof app.getLocale === 'function' ? app.getLocale() : 'zh-CN'
+    const t = getUiText(resolveUiLanguage(cfg.uiLanguage, sysLocale))
     const template: MenuItemConstructorOptions[] = []
 
     if (deps.onDirectInput) {
       const onDirectInput = deps.onDirectInput
       template.push({
-        label: `极速译入终端/窗口 (${cfg.hotkeys.directInputTranslate})`,
+        label: t.trayDirectInput(cfg.hotkeys.directInputTranslate),
         click: () => {
           try {
             onDirectInput()
@@ -120,7 +123,7 @@ export function createTray(deps: TrayDeps): TrayController {
     }
 
     template.push({
-      label: `显示主浮窗 (${cfg.hotkeys.togglePopup})`,
+      label: t.trayTogglePopup(cfg.hotkeys.togglePopup),
       click: () => {
         try {
           deps.onTogglePopup()
@@ -133,7 +136,7 @@ export function createTray(deps: TrayDeps): TrayController {
     if (deps.onToggleAutoLaunch) {
       const onToggleAutoLaunch = deps.onToggleAutoLaunch
       template.push({
-        label: '开机自启',
+        label: t.trayAutoLaunch,
         type: 'checkbox',
         checked: cfg.autoLaunch,
         click: (menuItem) => {
@@ -148,7 +151,7 @@ export function createTray(deps: TrayDeps): TrayController {
 
     template.push(
       {
-        label: '设置…',
+        label: t.traySettings,
         click: () => {
           try {
             deps.onOpenSettings()
@@ -159,7 +162,7 @@ export function createTray(deps: TrayDeps): TrayController {
       },
       { type: 'separator' },
       {
-        label: '退出',
+        label: t.trayQuit,
         click: () => {
           if (deps.onQuit) {
             deps.onQuit()

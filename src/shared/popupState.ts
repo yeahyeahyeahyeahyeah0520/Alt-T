@@ -5,6 +5,7 @@ import {
   type AppConfig,
   type IdeRegionKind,
   type PopupShowPush,
+  type PopupTargetMetaPush,
   type TargetLang
 } from './types'
 
@@ -27,6 +28,7 @@ export interface PopupUiState {
   protectedVerificationFailed: boolean
   protectedWarningMessage: string
   sourceEditedSinceTranslate: boolean
+  activePromptId: string
 }
 
 export function createInitialPopupUiState(
@@ -47,7 +49,8 @@ export function createInitialPopupUiState(
     confirmBeforePaste: false,
     protectedVerificationFailed: false,
     protectedWarningMessage: '',
-    sourceEditedSinceTranslate: false
+    sourceEditedSinceTranslate: false,
+    activePromptId: DEFAULT_CONFIG.openai.activePromptId
   }
 }
 
@@ -77,8 +80,54 @@ export function applyPopupShowState(state: PopupUiState, payload: PopupShowPush)
     confirmBeforePaste: Boolean(payload.confirmBeforePaste),
     protectedVerificationFailed: Boolean(payload.protectedVerificationFailed),
     protectedWarningMessage: payload.protectedWarningMessage ?? '',
-    sourceEditedSinceTranslate: false
+    sourceEditedSinceTranslate: false,
+    activePromptId:
+      typeof payload.promptId === 'string' && payload.promptId.trim() !== ''
+        ? payload.promptId.trim()
+        : state.activePromptId
   }
+}
+
+export function applyPopupTargetMeta(
+  state: PopupUiState,
+  meta: Pick<PopupTargetMetaPush, 'targetApp' | 'ideRegion'>
+): PopupUiState {
+  const nextDirect = meta.ideRegion === 'unknown' ? false : state.directPasteMode
+  return {
+    ...state,
+    targetApp: meta.targetApp || state.targetApp,
+    ideRegion: meta.ideRegion,
+    directPasteMode: nextDirect,
+    ...(meta.ideRegion === 'unknown' ? { pendingPasteAfterDone: false } : {})
+  }
+}
+
+export function cyclePopupPromptState(
+  state: PopupUiState,
+  promptIds: ReadonlyArray<string>
+): PopupUiState {
+  if (promptIds.length <= 1) return state
+  const currentIdx = promptIds.indexOf(state.activePromptId)
+  const nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % promptIds.length
+  return {
+    ...state,
+    activePromptId: promptIds[nextIdx]
+  }
+}
+
+export function isCompactDirectBarMode(
+  state: PopupUiState,
+  status: 'idle' | 'loading' | 'streaming' | 'done' | 'error',
+  hasResultOrError: boolean
+): boolean {
+  return (
+    state.directPasteMode &&
+    !state.confirmBeforePaste &&
+    !state.protectedVerificationFailed &&
+    !state.targetChanged &&
+    !hasResultOrError &&
+    (status === 'idle' || (status === 'loading' && state.pendingPasteAfterDone))
+  )
 }
 
 export function shouldAutoPasteOnDone(state: PopupUiState): boolean {
@@ -127,7 +176,8 @@ export function applyLoadedConfigState(state: PopupUiState, loaded: AppConfig): 
   }
   return {
     ...state,
-    targetLang: loaded.defaultTargetLang
+    targetLang: loaded.defaultTargetLang,
+    activePromptId: loaded.openai.activePromptId
   }
 }
 

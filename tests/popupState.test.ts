@@ -3,9 +3,12 @@ import { describe, it } from 'node:test'
 import {
   applyLoadedConfigState,
   applyPopupShowState,
+  applyPopupTargetMeta,
   clampManualInput,
   createInitialPopupUiState,
+  cyclePopupPromptState,
   handlePopupBlurState,
+  isCompactDirectBarMode,
   isStreamEnabledForConfig,
   MAX_MANUAL_INPUT_CHARS,
   shouldSuppressMidStreamResize,
@@ -101,5 +104,32 @@ describe('popupState state machine', () => {
     assert.deepEqual(validateManualInputLength('hello'), { ok: true })
     const tooLong = validateManualInputLength('x'.repeat(MAX_MANUAL_INPUT_CHARS + 1))
     assert.equal(tooLong.ok, false)
+  })
+
+  it('cycles prompt templates via Tab, updates live target metadata, and switches compact bar mode cleanly', () => {
+    let state = applyPopupShowState(createInitialPopupUiState('zh-Hans'), {
+      mode: 'input',
+      text: '',
+      to: 'en',
+      directPaste: true,
+      targetApp: 'cursor.exe',
+      promptId: 'translate'
+    })
+    assert.equal(isCompactDirectBarMode(state, 'idle', false), true)
+    assert.equal(isCompactDirectBarMode(state, 'done', true), false)
+
+    state = cyclePopupPromptState(state, ['translate', 'cli-prompt', 'custom-1'])
+    assert.equal(state.activePromptId, 'cli-prompt')
+    state = cyclePopupPromptState(state, ['translate', 'cli-prompt', 'custom-1'])
+    assert.equal(state.activePromptId, 'custom-1')
+    state = cyclePopupPromptState(state, ['translate', 'cli-prompt', 'custom-1'])
+    assert.equal(state.activePromptId, 'translate')
+
+    // Late UIA terminal confirmation preserves typed sourceText and keeps directPasteMode active
+    state = { ...state, sourceText: '重构鉴权逻辑' }
+    state = applyPopupTargetMeta(state, { targetApp: 'cursor.exe', ideRegion: 'terminal' })
+    assert.equal(state.sourceText, '重构鉴权逻辑')
+    assert.equal(state.ideRegion, 'terminal')
+    assert.equal(state.directPasteMode, true)
   })
 })

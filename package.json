@@ -1,7 +1,7 @@
 {
   "name": "alt-t",
   "productName": "Alt-T",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "license": "MIT",
   "author": "yeahyeahyeahyeahyeah0520",
@@ -41,7 +41,8 @@
     "smoke": "node scripts/smoke-launch.mjs",
     "smoke:uia": "node scripts/smoke-uia-build.mjs",
     "verify": "npm run typecheck && npm run check && npm test && electron-vite build && npm run smoke:uia && npm run smoke",
-    "dist:win": "npm run build && electron-builder --win nsis portable --publish never"
+    "dist:win": "npm run build && electron-builder --win nsis portable zip --publish never",
+    "dist:mac": "npm run build && electron-builder --mac dmg zip --publish never"
   },
   "dependencies": {
     "koffi": "2.16.4",
@@ -65,7 +66,8 @@
     "productName": "Alt-T",
     "asar": true,
     "asarUnpack": [
-      "out/main/**/*"
+      "out/main/win32UiaWorker.js",
+      "out/main/chunks/**/*"
     ],
     "compression": "maximum",
     "electronLanguages": [
@@ -88,7 +90,17 @@
       "icon": "build/icon.ico",
       "target": [
         "nsis",
-        "portable"
+        "portable",
+        "zip"
+      ]
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "artifactName": "Alt-T-${version}-mac-${arch}.${ext}",
+      "target": [
+        "dmg",
+        "zip"
       ]
     },
     "nsis": {

@@ -30,6 +30,8 @@ import {
   getClipboardSequenceNumber as win32GetClipboardSequenceNumber,
   getCurrentDesktopName as win32GetCurrentDesktopName,
   getForegroundWindow as win32GetForegroundWindow,
+  getWindowBounds as win32GetWindowBounds,
+  getWindowCaretPoint as win32GetWindowCaretPoint,
   getWindowClassName as win32GetWindowClassName,
   getWindowExeName as win32GetWindowExeName,
   getWindowPid as win32GetWindowPid,
@@ -284,6 +286,24 @@ export function getWindowTitle(handle: number): string {
     return win32GetWindowTitle(handle)
   }
   return ''
+}
+
+export function getTargetWindowBounds(
+  handle: number
+): { x: number; y: number; width: number; height: number } | null {
+  if (!handle) return null
+  if (process.platform === 'win32') {
+    return win32GetWindowBounds(handle)
+  }
+  return null
+}
+
+export function getTargetCaretPoint(handle: number): { x: number; y: number } | null {
+  if (!handle) return null
+  if (process.platform === 'win32') {
+    return win32GetWindowCaretPoint(handle)
+  }
+  return null
 }
 
 export function getClipboardSequenceNumber(): number {

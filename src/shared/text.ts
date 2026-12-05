@@ -1,6 +1,9 @@
 import type { TargetLang } from './types'
 
-const CJK_CHAR_RE = /[\u4e00-\u9fff]/
+const HAN_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff]/
+const JA_KANA_RE = /[\u3040-\u30ff]/
+const KO_HANGUL_RE = /[\uac00-\ud7af]/
+const CYRILLIC_RE = /[\u0400-\u04ff]/
 
 const graphemeSegmenter =
   typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
@@ -8,11 +11,28 @@ const graphemeSegmenter =
     : null
 
 /**
- * Automatically detect the target translation language.
- * Contains any CJK unified ideograph -> 'en'; otherwise -> 'zh-Hans'.
+ * Automatically detect the target translation language relative to `preferredNonEn` (defaults to `'zh-Hans'`).
+ * When input matches the script of `preferredNonEn`, flips to `'en'`; otherwise translates into `preferredNonEn`.
  */
-export function detectTargetLang(text: string): TargetLang {
-  return CJK_CHAR_RE.test(text) ? 'en' : 'zh-Hans'
+export function detectTargetLang(
+  text: string,
+  preferredNonEn: TargetLang = 'zh-Hans'
+): TargetLang {
+  if (preferredNonEn === 'en') {
+    return HAN_CHAR_RE.test(text) || JA_KANA_RE.test(text) || KO_HANGUL_RE.test(text)
+      ? 'en'
+      : 'zh-Hans'
+  }
+  if (preferredNonEn === 'ja') {
+    return JA_KANA_RE.test(text) || HAN_CHAR_RE.test(text) ? 'en' : 'ja'
+  }
+  if (preferredNonEn === 'ko') {
+    return KO_HANGUL_RE.test(text) ? 'en' : 'ko'
+  }
+  if (preferredNonEn === 'ru') {
+    return CYRILLIC_RE.test(text) ? 'en' : 'ru'
+  }
+  return HAN_CHAR_RE.test(text) ? 'en' : preferredNonEn
 }
 
 /**

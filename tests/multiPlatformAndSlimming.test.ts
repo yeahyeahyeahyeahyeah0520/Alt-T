@@ -31,6 +31,8 @@ import {
 } from '../src/main/platform/win32Uia'
 import {
   configureSelectionService,
+  pasteTextToWindow,
+  probePopupTargetContext,
   runSelectionFlow,
   setSelectionRuntimeForTest
 } from '../src/main/services/selectionService'
@@ -276,6 +278,10 @@ describe('IDE integrated terminal safety (Windows UIA probe + forcePopupOnReplac
   it('detects xterm / integrated terminal UIA nodes without false-positiving on code file tabs', () => {
     assert.equal(isIdeHostExeName('Code.exe'), true)
     assert.equal(isIdeHostExeName('Antigravity.exe'), true)
+    assert.equal(isIdeHostExeName('idea64.exe'), true)
+    assert.equal(isIdeHostExeName('pycharm64.exe'), true)
+    assert.equal(isIdeHostExeName('webstorm64.exe'), true)
+    assert.equal(isIdeHostExeName('zed.exe'), true)
     assert.equal(isIdeHostExeName('notepad.exe'), false)
 
     assert.equal(
@@ -413,5 +419,81 @@ describe('IDE integrated terminal safety (Windows UIA probe + forcePopupOnReplac
     assert.equal(copyCalls, 0)
     assert.equal(openedHandle, 888)
     assert.deepEqual(popupNotifies, [MSG.FORCE_POPUP_REPLACE_REDIRECT])
+  })
+
+  it('dispatches Ctrl+Shift+V (wt) when pasting via Alt+T into an IDE integrated terminal even without prior Alt+R capture', async () => {
+    const pastedKinds: string[] = []
+    let clip = ''
+
+    setSelectionRuntimeForTest({
+      clipboard: {
+        readText: async () => clip,
+        writeText: async (t) => {
+          clip = t
+        }
+      },
+      clipboardBackup: {
+        backupClipboard: async () => ({
+          text: '',
+          html: '',
+          rtf: '',
+          imageBlob: null,
+          imageMime: null,
+          formats: []
+        }),
+        writeSentinel: async () => '__S__',
+        writeTransientClipboardText: async (t) => {
+          clip = t
+        },
+        restoreClipboard: async () => {},
+        restoreClipboardIfUnchanged: async () => {}
+      },
+      configStore: {
+        get: () => DEFAULT_CONFIG,
+        addHistory: () => null
+      },
+      host: {
+        canInjectKeystrokes: () => true,
+        dispatchBackspaces: async () => {},
+        dispatchCopyShortcut: () => {},
+        dispatchPasteShortcut: (k) => {
+          pastedKinds.push(k)
+        },
+        focusTarget: () => true,
+        getActiveTargetHandle: () => 5150,
+        getClipboardSequenceNumber: () => 1,
+        getTargetCopyKind: () => 'normal',
+        getTargetExeName: () => 'cursor.exe',
+        getTargetClassName: () => 'Chrome_WidgetWin_1',
+        getTargetPid: () => 9001,
+        getTargetPasteKind: () => 'normal',
+        getTargetWindowClassification: async () => ({
+          inputKind: 'wt',
+          ideRegion: 'terminal',
+          uiaReason: 'uia-terminal'
+        }),
+        getWindowTitle: () => 'Cursor',
+        isOwnProcessWindow: () => false,
+        isTargetAlive: () => true,
+        isTargetMinimized: () => false,
+        isWindowElevatedOverSelf: () => false,
+        releasePressedModifiers: async () => {}
+      },
+      notifySystem: () => {},
+      sleep: async () => {}
+    })
+
+    // Case 1: Direct pasteTextToWindow without prior probePopupTargetContext still upgrades via live UIA check
+    const directReply = await pasteTextToWindow(5150, 'Refactor @src/main/ipc.ts')
+    assert.deepEqual(directReply, { ok: true, status: 'pasted' })
+    assert.deepEqual(pastedKinds, ['wt'])
+
+    // Case 2: probePopupTargetContext pre-caches terminal region on Alt+T open
+    const probed = await probePopupTargetContext(5150)
+    assert.equal(probed?.ideRegion, 'terminal')
+    assert.equal(probed?.exeName, 'cursor.exe')
+    const secondReply = await pasteTextToWindow(5150, 'Run /compact now')
+    assert.deepEqual(secondReply, { ok: true, status: 'pasted' })
+    assert.deepEqual(pastedKinds, ['wt', 'wt'])
   })
 })

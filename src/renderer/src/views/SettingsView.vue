@@ -10,8 +10,10 @@ import {
   OPENAI_PROVIDER_PRESETS,
   restoreDefaultPrompts
 } from '../../../shared/config'
+import { getUiText, resolveUiLanguage } from '../../../shared/i18n'
 import { truncatePreview } from '../../../shared/text'
 import {
+  ALL_TARGET_LANGS,
   DEFAULT_CONFIG,
   TARGET_LANG_NAME,
   type AppConfig,
@@ -60,13 +62,17 @@ const saveNotice = ref('')
 const clearStoredKey = ref(false)
 const savedSnapshot = ref('')
 
-const sectionLinks = [
-  { id: 'shortcuts', label: '快捷键' },
-  { id: 'providers', label: '翻译源' },
-  { id: 'prompts', label: 'Prompt' },
-  { id: 'terminal', label: '终端与隐私' },
-  { id: 'history', label: '历史' }
-] as const
+const sysLocale = typeof navigator !== 'undefined' ? navigator.language : 'zh-CN'
+const t = computed(() => getUiText(resolveUiLanguage(form.value.uiLanguage, sysLocale)))
+
+const sectionLinks = computed(() => [
+  { id: 'shortcuts', label: t.value.navShortcuts },
+  { id: 'providers', label: t.value.navProviders },
+  { id: 'openai', label: t.value.navOpenAI },
+  { id: 'proxy', label: t.value.navProxy },
+  { id: 'terminal', label: t.value.navTerminalPrivacy },
+  { id: 'history', label: t.value.navHistory }
+])
 
 function currentSnapshot(): string {
   return JSON.stringify({
@@ -418,12 +424,12 @@ onUnmounted(() => {
     <header class="settings-header">
       <div>
         <div class="settings-title-row">
-          <h1>Alt-T 设置</h1>
-          <span v-if="isDirty" class="dirty-badge">有未保存修改</span>
+          <h1>{{ t.settingsPageTitle }}</h1>
+          <span v-if="isDirty" class="dirty-badge">{{ t.settingsDirtyBadge }}</span>
         </div>
-        <p>把常用工作流放在前面；高级选项不会改变全局安全边界。</p>
+        <p>{{ t.settingsSubtitle }}</p>
       </div>
-      <nav class="section-nav" aria-label="设置分组">
+      <nav class="section-nav" aria-label="Settings Navigation">
         <a v-for="link in sectionLinks" :key="link.id" :href="`#${link.id}`">{{ link.label }}</a>
       </nav>
     </header>
@@ -544,8 +550,8 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section id="prompts" class="group">
-        <h2 class="group-title">OpenAI 兼容</h2>
+      <section id="openai" class="group">
+        <h2 class="group-title">OpenAI 兼容与模板</h2>
         <div class="row">
           <label class="label" for="openai-preset">快速预设</label>
           <div class="inline-actions">
@@ -679,8 +685,8 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section id="terminal" class="group">
-        <h2 class="group-title">代理</h2>
+      <section id="proxy" class="group">
+        <h2 class="group-title">网络代理</h2>
         <div class="row">
           <span class="label">启用代理</span>
           <label class="checkbox-label">
@@ -699,8 +705,16 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section id="history" class="group">
-        <h2 class="group-title">其他</h2>
+      <section id="terminal" class="group">
+        <h2 class="group-title">终端与隐私</h2>
+        <div class="row">
+          <label class="label" for="ui-language">{{ t.uiLangLabel }}</label>
+          <select id="ui-language" v-model="form.uiLanguage">
+            <option value="auto">{{ t.uiLangAuto }}</option>
+            <option value="zh-CN">简体中文</option>
+            <option value="en">English</option>
+          </select>
+        </div>
         <div class="row">
           <span class="label">开机自启</span>
           <label class="checkbox-label">
@@ -761,8 +775,9 @@ onUnmounted(() => {
         <div class="row">
           <label class="label" for="default-lang">默认目标语言</label>
           <select id="default-lang" v-model="form.defaultTargetLang">
-            <option value="zh-Hans">{{ TARGET_LANG_NAME['zh-Hans'] }}</option>
-            <option value="en">{{ TARGET_LANG_NAME.en }}</option>
+            <option v-for="code in ALL_TARGET_LANGS" :key="code" :value="code">
+              {{ TARGET_LANG_NAME[code] }}
+            </option>
           </select>
         </div>
         <div class="row">
@@ -795,8 +810,9 @@ onUnmounted(() => {
               />
               <select v-model="item.defaultTargetLang">
                 <option :value="undefined">语言跟随自动</option>
-                <option value="zh-Hans">{{ TARGET_LANG_NAME['zh-Hans'] }}</option>
-                <option value="en">{{ TARGET_LANG_NAME.en }}</option>
+                <option v-for="code in ALL_TARGET_LANGS" :key="code" :value="code">
+                  {{ TARGET_LANG_NAME[code] }}
+                </option>
               </select>
               <select v-model="item.promptId">
                 <option :value="undefined">模板跟随全局</option>
@@ -891,7 +907,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section class="group">
+      <section id="history" class="group">
         <details :open="historyExpanded" @toggle="historyExpanded = ($event.target as HTMLDetailsElement).open">
           <summary class="history-summary">
             历史记录（只读，显示最近 {{ recentHistory.length }} 条）

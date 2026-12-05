@@ -1,4 +1,5 @@
 import {
+  createStreamingProtectedRestorer,
   protectTechnicalText,
   restoreAndVerifyProtectedText,
   type ProtectedTextResult
@@ -164,6 +165,7 @@ export function createTranslateService(deps: { getConfig: () => AppConfig }): Tr
     const protectedState = shouldProtect
       ? protectTechnicalText(req.text)
       : { hasProtected: false, maskedText: req.text, prefix: 'ALTT', spans: [] }
+    const streamRestorer = createStreamingProtectedRestorer(protectedState)
 
     void translateWithFallback(
       {
@@ -178,7 +180,10 @@ export function createTranslateService(deps: { getConfig: () => AppConfig }): Tr
         stream: true,
         onDelta: (delta: string) => {
           if (ac.signal.aborted || active.get(requestId) !== ac) return
-          sinks.onChunk(delta)
+          const restoredDelta = streamRestorer.push(delta)
+          if (restoredDelta !== '') {
+            sinks.onChunk(restoredDelta)
+          }
         }
       },
       ac.signal
@@ -186,6 +191,10 @@ export function createTranslateService(deps: { getConfig: () => AppConfig }): Tr
       .then((res) => {
         if (ac.signal.aborted || active.get(requestId) !== ac) return
         active.delete(requestId)
+        const tailDelta = streamRestorer.flush()
+        if (tailDelta !== '') {
+          sinks.onChunk(tailDelta)
+        }
         const verify = restoreAndVerifyProtectedText(res.text, protectedState, {
           allowReorder: true
         })

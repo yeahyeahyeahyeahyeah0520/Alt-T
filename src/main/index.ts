@@ -15,7 +15,11 @@ import {
 import { configStore } from './services/configStore'
 import { hotkeyService } from './services/hotkeyService'
 import { logError, logInfo, logWarn, setRedactedSecretProvider } from './services/logger'
-import { configureSelectionService, pasteTextToWindow } from './services/selectionService'
+import {
+  configureSelectionService,
+  pasteTextToWindow,
+  probePopupTargetContext
+} from './services/selectionService'
 import { createTranslateService, type TranslateService } from './services/translateService'
 import { createTray, type TrayController } from './tray'
 import { createPopupWindow, type PopupWindowController } from './windows/popupWindow'
@@ -138,6 +142,7 @@ function main(): void {
 
       popupWindow = createPopupWindow({
         getConfig: () => configStore.get(),
+        probeTargetContext: (handle) => probePopupTargetContext(handle),
         onResized: (width, height) => {
           try {
             const current = configStore.get()

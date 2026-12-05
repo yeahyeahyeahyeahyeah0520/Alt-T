@@ -16,6 +16,7 @@ import {
   shouldAutoPasteOnDone
 } from '../src/shared/popupState'
 import {
+  createStreamingProtectedRestorer,
   protectTechnicalText,
   restoreAndVerifyProtectedText
 } from '../src/main/core/protectedText'
@@ -137,6 +138,32 @@ describe('Batch 3 protected text, popup modes, and per-app overrides (ALT-07..AL
     const enOut = restoreAndVerifyProtectedText(`Look at ${zhSource.spans[0].token} output`, zhSource)
     assert.equal(enOut.ok, true)
     assert.equal(enOut.text, 'Look at `npm test` output')
+
+    // AI CLI multi-segment @file references, bare repo-relative paths, well-known config files, and /slash commands
+    const aiCliSample =
+      '先运行 /compact 再结合 @src/main/ipc.ts 与 src/renderer/src/views/PopupView.vue 检查 package.json，注意 and/or 与 2026/12/05 不要误伤，最后执行 /review。'
+    const aiMasked = protectTechnicalText(aiCliSample)
+    const protectedValues = aiMasked.spans.map((s) => s.value)
+    assert.ok(protectedValues.includes('/compact'))
+    assert.ok(protectedValues.includes('@src/main/ipc.ts'))
+    assert.ok(protectedValues.includes('src/renderer/src/views/PopupView.vue'))
+    assert.ok(protectedValues.includes('package.json'))
+    assert.ok(protectedValues.includes('/review'))
+    assert.equal(protectedValues.some((v) => v.includes('and/or') || v.includes('2026/12/05')), false)
+
+    // Streaming incremental restorer hides split [[ALTT_N]] tokens across arbitrary chunk boundaries
+    const streamSource = protectTechnicalText('Check @src/main/ipc.ts with --dry-run and [array]!')
+    const restorer = createStreamingProtectedRestorer(streamSource)
+    const rawStream = `Inspect ${streamSource.spans[0].token} using ${streamSource.spans[1].token} on [array]!`
+    const tinyChunks = rawStream.match(/.{1,3}/g) ?? []
+    let streamedOut = ''
+    for (const ch of tinyChunks) {
+      const piece = restorer.push(ch)
+      assert.equal(piece.includes('ALTT'), false)
+      streamedOut += piece
+    }
+    streamedOut += restorer.flush()
+    assert.equal(streamedOut, 'Inspect @src/main/ipc.ts using --dry-run on [array]!')
   })
 
   it('T11 & T16: holds auto-paste when LLM drops/corrupts protected placeholder, while restoring valid duplicate tokens via HTTP', async () => {

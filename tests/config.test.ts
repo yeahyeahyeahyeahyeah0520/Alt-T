@@ -6,18 +6,38 @@ import {
   isProviderId,
   isTargetLang,
   mergeConfig,
-  normalizeAcceleratorKey
+  normalizeAcceleratorKey,
+  OPENAI_PROVIDER_PRESETS
 } from '../src/shared/config'
+import { getUiText, resolveUiLanguage } from '../src/shared/i18n'
 import { DEFAULT_CONFIG, DEFAULT_PROMPTS } from '../src/shared/types'
 
 describe('type guards', () => {
-  it('validates TargetLang and ProviderId', () => {
+  it('validates multi-language TargetLang, UiLanguage, and ProviderId', () => {
     assert.equal(isTargetLang('en'), true)
     assert.equal(isTargetLang('zh-Hans'), true)
-    assert.equal(isTargetLang('ja'), false)
+    assert.equal(isTargetLang('zh-Hant'), true)
+    assert.equal(isTargetLang('ja'), true)
+    assert.equal(isTargetLang('ko'), true)
+    assert.equal(isTargetLang('fr'), true)
+    assert.equal(isTargetLang('de'), true)
+    assert.equal(isTargetLang('es'), true)
+    assert.equal(isTargetLang('ru'), true)
+    assert.equal(isTargetLang('xx-invalid'), false)
     assert.equal(isProviderId('openai'), true)
     assert.equal(isProviderId('edge'), true)
     assert.equal(isProviderId('google'), false)
+
+    assert.equal(resolveUiLanguage('auto', 'en-US'), 'en')
+    assert.equal(resolveUiLanguage('auto', 'ja-JP'), 'en')
+    assert.equal(resolveUiLanguage('auto', 'zh-CN'), 'zh-CN')
+    assert.equal(resolveUiLanguage('auto', 'zh-TW'), 'zh-CN')
+    assert.equal(resolveUiLanguage('en', 'zh-CN'), 'en')
+    assert.equal(resolveUiLanguage('zh-CN', 'en-US'), 'zh-CN')
+    assert.equal(getUiText('en').btnCopy, 'Copy')
+    assert.equal(getUiText('zh-CN').btnCopy, '复制')
+    assert.ok(OPENAI_PROVIDER_PRESETS.some((p) => p.id === 'groq'))
+    assert.ok(OPENAI_PROVIDER_PRESETS.some((p) => p.id === 'gemini'))
   })
 })
 
@@ -84,11 +104,16 @@ describe('mergeConfig', () => {
     assert.equal(def.hotkeys.directInputTranslate, 'Alt+T')
 
     const custom = mergeConfig({
+      uiLanguage: 'en',
       autoLaunch: false,
+      defaultTargetLang: 'ja',
       hotkeys: { directInputTranslate: 'Alt+Shift+T' }
     })
+    assert.equal(custom.uiLanguage, 'en')
+    assert.equal(custom.defaultTargetLang, 'ja')
     assert.equal(custom.autoLaunch, false)
     assert.equal(custom.hotkeys.directInputTranslate, 'Alt+Shift+T')
+    assert.equal(mergeConfig({ uiLanguage: 'bad' }).uiLanguage, 'auto')
   })
 
   it('merges custom terminal exe names, deduplicates, and normalizes to lower case', () => {

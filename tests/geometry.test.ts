@@ -2,8 +2,12 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   centerOnWorkArea,
+  clampFlexiblePopupHeight,
   clampPopupHeight,
   clampToWorkArea,
+  COMPACT_DIRECT_BAR_HEIGHT,
+  MIN_DIRECT_BAR_HEIGHT,
+  placeDirectInputPopup,
   placePopup
 } from '../src/main/core/geometry'
 
@@ -116,5 +120,41 @@ describe('geometry.centerOnWorkArea and clamping', () => {
       clampToWorkArea({ x: 1600, y: 900, width: 460, height: 340 }, { x: 0, y: 0, width: 1920, height: 1040 }),
       { x: 1460, y: 700, width: 460, height: 340 }
     )
+  })
+
+  it('anchors Alt+T direct-input bar at caret first, then active target window spotlight, preventing cross-monitor mouse drift', () => {
+    const leftWorkArea = { x: 0, y: 0, width: 1920, height: 1040 }
+    const barSize = { width: 460, height: COMPACT_DIRECT_BAR_HEIGHT }
+
+    // 1. Caret available -> places right beside caret
+    const atCaret = placeDirectInputPopup({
+      caret: { x: 300, y: 400 },
+      targetBounds: { x: 100, y: 100, width: 1200, height: 800 },
+      cursor: { x: 2500, y: 500 },
+      size: barSize,
+      workArea: leftWorkArea
+    })
+    assert.deepEqual(atCaret, {
+      x: 312,
+      y: 416,
+      width: 460,
+      height: COMPACT_DIRECT_BAR_HEIGHT
+    })
+
+    // 2. No caret, mouse parked on right monitor (x=2500), terminal on left monitor -> centers inside terminal window
+    const inTerminal = placeDirectInputPopup({
+      caret: null,
+      targetBounds: { x: 100, y: 100, width: 1200, height: 800 },
+      cursor: { x: 2500, y: 500 },
+      size: barSize,
+      workArea: leftWorkArea
+    })
+    assert.equal(inTerminal.x, 470) // 100 + (1200 - 460) / 2
+    assert.equal(inTerminal.y, 280) // 100 + min(800 * 0.26, 180)
+    assert.equal(inTerminal.height, COMPACT_DIRECT_BAR_HEIGHT)
+
+    // 3. Compact flexible height clamping allows sleek bar down to MIN_DIRECT_BAR_HEIGHT
+    assert.equal(clampFlexiblePopupHeight(100, 1000, true), MIN_DIRECT_BAR_HEIGHT)
+    assert.equal(clampFlexiblePopupHeight(148, 1000, true), 148)
   })
 })

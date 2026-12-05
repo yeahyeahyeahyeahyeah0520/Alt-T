@@ -12,6 +12,7 @@ import {
   type PopupPasteArgs,
   type PopupPasteReply,
   type PopupShowPush,
+  type PopupTargetMetaPush,
   type ProviderTestArgs,
   type ProviderTestReply,
   type RendererApi,
@@ -75,8 +76,11 @@ const api: RendererApi = {
     invokeWithFallback<boolean>(IPC_CHANNELS.popupPin, () => false, { pinned }),
   popupHide: (): Promise<void> =>
     invokeWithFallback<void>(IPC_CHANNELS.popupHide, () => undefined),
-  popupResize: (height: number): Promise<void> =>
-    invokeWithFallback<void>(IPC_CHANNELS.popupResize, () => undefined, { height }),
+  popupResize: (height: number, compact?: boolean): Promise<void> =>
+    invokeWithFallback<void>(IPC_CHANNELS.popupResize, () => undefined, {
+      height,
+      ...(compact ? { compact: true } : {})
+    }),
   popupPasteToTarget: (args: PopupPasteArgs): Promise<PopupPasteReply> =>
     invokeWithFallback<PopupPasteReply>(
       IPC_CHANNELS.popupPasteToTarget,
@@ -119,6 +123,8 @@ const api: RendererApi = {
     subscribe<TranslateErrorPush>(IPC_CHANNELS.translateError, cb),
   onPopupShow: (cb: (p: PopupShowPush) => void): (() => void) =>
     subscribe<PopupShowPush>(IPC_CHANNELS.popupShow, cb),
+  onPopupTargetMeta: (cb: (p: PopupTargetMetaPush) => void): (() => void) =>
+    subscribe<PopupTargetMetaPush>(IPC_CHANNELS.popupTargetMeta, cb),
   onNotify: (cb: (p: NotifyPush) => void): (() => void) =>
     subscribe<NotifyPush>(IPC_CHANNELS.notify, cb),
   onConfigChanged: (cb: (p: AppConfig) => void): (() => void) =>

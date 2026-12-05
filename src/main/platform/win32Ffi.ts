@@ -65,6 +65,10 @@ export interface Win32Api {
     tokenHandle: number[]
   ) => number
   getTokenIntegrityRid: (tokenHandle: number) => number | null
+  getWindowBoundsRect: (
+    hWnd: number
+  ) => { x: number; y: number; width: number; height: number } | null
+  getWindowCaretPoint: (hWnd: number) => { x: number; y: number } | null
   cfExcludeMonitor: number
   cfCanIncludeHistory: number
   cfCanUploadCloud: number
@@ -108,6 +112,8 @@ function createDefaultMockApi(): Win32Api {
     rtlMoveMemory: () => {},
     openProcessToken: () => 0,
     getTokenIntegrityRid: () => 0x2000,
+    getWindowBoundsRect: () => null,
+    getWindowCaretPoint: () => null,
     cfExcludeMonitor: 0xc001,
     cfCanIncludeHistory: 0xc002,
     cfCanUploadCloud: 0xc003
@@ -203,6 +209,15 @@ export function ensureWin32(): Win32Api {
   const getClipboardSequenceNumber = user32.func(
     'uint32 __stdcall GetClipboardSequenceNumber()'
   ) as () => number
+  const getWindowRectRaw = user32.func(
+    'int __stdcall GetWindowRect(intptr_t hWnd, _Out_ int32 *lpRect)'
+  ) as (hWnd: number, lpRect: Int32Array) => number
+  const getGuiThreadInfoRaw = user32.func(
+    'int __stdcall GetGUIThreadInfo(uint32 idThread, _Inout_ uint8 *pgui)'
+  ) as (idThread: number, pgui: Uint8Array) => number
+  const clientToScreenRaw = user32.func(
+    'int __stdcall ClientToScreen(intptr_t hWnd, _Inout_ int32 *lpPoint)'
+  ) as (hWnd: number, lpPoint: Int32Array) => number
   const mapVirtualKeyW = user32.func(
     'uint32 __stdcall MapVirtualKeyW(uint32 uCode, uint32 uMapType)'
   ) as (uCode: number, uMapType: number) => number
@@ -325,6 +340,48 @@ export function ensureWin32(): Win32Api {
     return (koffi.decode(pRid, 'uint32') as number) >>> 0
   }
 
+  const ptrSize = koffi.sizeof('void*')
+
+  const getWindowBoundsRect = (
+    hWnd: number
+  ): { x: number; y: number; width: number; height: number } | null => {
+    if (!hWnd) return null
+    const rect = new Int32Array(4)
+    if (!getWindowRectRaw(hWnd, rect)) return null
+    const width = rect[2] - rect[0]
+    const height = rect[3] - rect[1]
+    if (width <= 0 || height <= 0) return null
+    return { x: rect[0], y: rect[1], width, height }
+  }
+
+  const getWindowCaretPoint = (hWnd: number): { x: number; y: number } | null => {
+    if (!hWnd) return null
+    const dummyPid = [0]
+    const tid = getWindowThreadProcessId(hWnd, dummyPid)
+    if (!tid) return null
+    const cbSize = ptrSize === 8 ? 72 : 48
+    const buf = new Uint8Array(cbSize)
+    const view = new DataView(buf.buffer)
+    view.setUint32(0, cbSize, true)
+    if (!getGuiThreadInfoRaw(tid, buf)) return null
+    const caretOffset = ptrSize === 8 ? 48 : 28
+    const rectOffset = ptrSize === 8 ? 56 : 32
+    const hwndCaret =
+      ptrSize === 8
+        ? Number(view.getBigInt64(caretOffset, true))
+        : view.getInt32(caretOffset, true)
+    if (!hwndCaret) return null
+    const left = view.getInt32(rectOffset, true)
+    const top = view.getInt32(rectOffset + 4, true)
+    const right = view.getInt32(rectOffset + 8, true)
+    const bottom = view.getInt32(rectOffset + 12, true)
+    if (bottom <= top && right <= left) return null
+    if (left === 0 && top === 0 && right === 0 && bottom <= 2) return null
+    const pt = new Int32Array([left, bottom])
+    if (!clientToScreenRaw(hwndCaret, pt)) return null
+    return { x: pt[0], y: pt[1] }
+  }
+
   const cfExcludeMonitor = Number(
     registerClipboardFormatW('ExcludeClipboardContentFromMonitorProcessing')
   )
@@ -364,6 +421,8 @@ export function ensureWin32(): Win32Api {
     rtlMoveMemory,
     openProcessToken,
     getTokenIntegrityRid,
+    getWindowBoundsRect,
+    getWindowCaretPoint,
     cfExcludeMonitor,
     cfCanIncludeHistory,
     cfCanUploadCloud

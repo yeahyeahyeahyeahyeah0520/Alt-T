@@ -300,6 +300,28 @@ export type TargetVerifyResult =
 
 let lastPopupTargetContext: TargetContext | null = null
 
+export async function probePopupTargetContext(
+  targetHandle: number
+): Promise<TargetContext | null> {
+  if (!targetHandle) return null
+  const rt = getRuntime()
+  if (!rt.host.isTargetAlive(targetHandle) || rt.host.isOwnProcessWindow(targetHandle)) {
+    return null
+  }
+  const customSets = buildCustomExeSets(rt.configStore.get())
+  let classification: WindowClassification | undefined
+  if (rt.host.getTargetWindowClassification) {
+    try {
+      classification = await rt.host.getTargetWindowClassification(targetHandle, customSets)
+    } catch {
+      classification = undefined
+    }
+  }
+  const ctx = captureTargetSnapshot(rt, targetHandle, classification)
+  lastPopupTargetContext = ctx
+  return ctx
+}
+
 export function captureTargetSnapshot(
   rt: SelectionRuntimeDeps,
   handle: number,
@@ -531,6 +553,20 @@ export async function pasteTextToWindow(
     await rt.sleep(30)
 
     const customSets = buildCustomExeSets(rt.configStore.get())
+    if (trackedCtx.ideRegion === undefined && rt.host.getTargetWindowClassification) {
+      try {
+        const liveClassification = await rt.host.getTargetWindowClassification(
+          targetHandle,
+          customSets
+        )
+        if (liveClassification.ideRegion !== undefined) {
+          trackedCtx.ideRegion = liveClassification.ideRegion
+          trackedCtx.uiaReason = liveClassification.uiaReason
+        }
+      } catch {
+        // Keep base window classification if live UIA probe fails
+      }
+    }
     const pasteKind =
       trackedCtx.ideRegion === 'terminal'
         ? 'wt'
