@@ -10,6 +10,10 @@
 [![OS: Windows primary | macOS/Linux experimental](https://img.shields.io/badge/OS-Windows%20primary%20%7C%20macOS%2FLinux%20experimental-0078D4.svg)](#跨操作系统支持矩阵)
 [![Zero node-gyp](https://img.shields.io/badge/Native%20Deps-Zero%20node--gyp-success.svg)](#构建与打包)
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="Alt-T 演示 — 按下 Alt+T 输入中文提示词，Tab 切换 CLI 精炼，敲 Enter 一键译入终端" width="880" />
+</p>
+
 ---
 
 ## 下载与快速安装
@@ -23,7 +27,7 @@
 > [!NOTE]
 > **Windows SmartScreen（智能筛选器）首次运行提示**：由于开源社区版本暂未购买商业代码签名证书，首次运行可能弹出“Windows 已保护你的电脑”。建议先按下方命令核对发行版附带的 `SHA256SUMS.txt` 校验和，确认一致后点击 **更多信息 → 仍要运行**：
 > ```powershell
-> Get-FileHash .\Alt-T-0.1.0-setup.exe -Algorithm SHA256
+> Get-FileHash .\Alt-T-0.2.0-setup.exe -Algorithm SHA256
 > ```
 
 ## 60 秒首次使用

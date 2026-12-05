@@ -10,6 +10,10 @@
 [![OS: Windows primary | macOS/Linux experimental](https://img.shields.io/badge/OS-Windows%20primary%20%7C%20macOS%2FLinux%20experimental-0078D4.svg)](#cross-platform-support-matrix)
 [![Zero node-gyp](https://img.shields.io/badge/Native%20Deps-Zero%20node--gyp-success.svg)](#build--packaging)
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="Alt-T Demo — Press Alt+T, type native prompt, hit Tab for CLI Polish, and press Enter to inject English into terminal" width="880" />
+</p>
+
 ---
 
 ## Download & Quick Install
@@ -23,7 +27,7 @@ Download prebuilt Windows & macOS binaries from the [**Latest GitHub Release**](
 > [!NOTE]
 > **Windows SmartScreen Notice (Unsigned Open-Source Build)**: Because community builds do not yet carry a commercial EV code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** after verifying the file hash against the release's `SHA256SUMS.txt`:
 > ```powershell
-> Get-FileHash .\Alt-T-0.1.0-setup.exe -Algorithm SHA256
+> Get-FileHash .\Alt-T-0.2.0-setup.exe -Algorithm SHA256
 > ```
 
 ## First run in 60 seconds
